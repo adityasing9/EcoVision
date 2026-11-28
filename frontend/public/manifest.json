@@ -35,5 +35,6 @@
   "orientation": "portrait-primary",
   "theme_color": "#1F3B21",
   "background_color": "#1F3B21",
+  "prefer_related_applications": false,
   "categories": ["education", "nature", "science"]
 }

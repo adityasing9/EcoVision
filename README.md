@@ -9,6 +9,7 @@
 [![React](https://img.shields.io/badge/React-18.3-61DAFB?style=flat&logo=react&logoColor=black)](https://reactjs.org)
 [![Vite](https://img.shields.io/badge/Vite-5.4-646CFF?style=flat&logo=vite&logoColor=white)](https://vitejs.dev)
 [![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL%20%26%20Storage-3ECF8E?style=flat&logo=supabase&logoColor=white)](https://supabase.com)
+[![PWA](https://img.shields.io/badge/PWA-WebAPK%20Ready-3ECF8E?style=flat&logo=pwa&logoColor=white)](https://ecovisionai.vercel.app/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 > **"See. Identify. Understand Biodiversity."**  
@@ -69,6 +70,7 @@ By grounding image classification in ecological taxonomy, behavioral notes, and 
   - **In-Browser Edge ML**: Client-side inference powered by MobileNet fused with real-time colorimetric extraction (crimson red, slate grey, golden yellow, chestnut brown, electric blue, pure white, deep black) for zero cold-start, privacy-preserving, camera-based identification.
   - **Cloud/Server Engine**: PyTorch ResNet-50 with extensible architecture loader (supporting MobileNet, EfficientNet, and ConvNeXt).
 - **Out-of-Distribution (OOD) & Junk Data Rejection Filter**: Automatic detection and rejection of non-avian subjects (food, tableware, household objects, furniture, background scenery) using composite ImageNet class probability thresholds and score floors, preventing spurious observations from corrupting biodiversity records.
+- **Progressive Web App (PWA) & WebAPK Native Installation**: Installable directly from the browser on Android, iOS, and Desktop. Android WebAPK minting provides a dedicated standalone app with adaptive maskable icons and zero browser badges. Includes service worker caching (`sw.js`) and in-app install prompt integration.
 - **Grad-CAM Explainability**: Interactive toggle revealing convolutional layer attention heatmaps overlaid directly on the specimen photograph.
 - **Top-3 Alternative Candidates**: Exposes classification uncertainty with authentic probability bars.
 - **Confidence Tiers**: Configurable thresholds categorizing results into *Likely identified* ($\ge 80\%$), *Possible identification* ($50\%-79\%$), and *Identification uncertain* ($< 50\%$).
@@ -86,18 +88,22 @@ By grounding image classification in ecological taxonomy, behavioral notes, and 
 ```
                     ┌────────────────────────────┐
                     │      Observer / User       │
-                    │ (Desktop, Tablet, Mobile)  │
+                    │  (Android, iOS, Desktop)   │
                     └─────────────┬──────────────┘
                                   │
                                   ▼
                     ┌────────────────────────────┐
+                    │   EcoVision PWA / WebAPK   │
                     │    React 18 + Vite + TS    │
                     │  (Tailwind CSS + Leaflet)  │
                     ├────────────────────────────┤
-                    │   Client Edge ML Engine    │
-                    │  • MobileNet Backbone      │
-                    │  • Colorimetric Analysis   │
-                    │  • Synthetic Grad-CAM      │
+                    │  • Service Worker (sw.js)  │
+                    │  • Cache Storage (Offline) │
+                    │  • Client Edge ML Engine   │
+                    │    - MobileNet Backbone    │
+                    │    - Colorimetric Profiler │
+                    │    - Synthetic Grad-CAM    │
+                    │    - OOD Junk Filter       │
                     └───────┬────────────┬───────┘
                             │            │ Direct PostgREST
               HTTPS / REST  │            ▼
@@ -105,7 +111,7 @@ By grounding image classification in ecological taxonomy, behavioral notes, and 
                     │  FastAPI   │   │      Supabase Cloud        │
                     │  Backend   │   │  • PostgreSQL DB (RLS)     │
                     ├────────────┤   │  • Storage (Image Buckets) │
-                    │  PyTorch   │   │  • Auth (JWT Session Tokens)
+                    │  PyTorch   │   │  • Auth (JWT Tokens)       │
                     │ ResNet-50  │   └────────────────────────────┘
                     └────────────┘
 ```
@@ -117,7 +123,8 @@ By grounding image classification in ecological taxonomy, behavioral notes, and 
 | Layer | Technologies |
 | :--- | :--- |
 | **Frontend** | React 18, Vite, TypeScript, Tailwind CSS, React Router DOM, Lucide Icons |
-| **Client Edge ML** | MobileNet, HTML5 Canvas Colorimetric Analyzer, Synthetic Heatmap Generator |
+| **PWA & Mobile** | Web App Manifest, Service Worker (Cache API), WebAPK, Maskable PNG Icons |
+| **Client Edge ML** | MobileNet, HTML5 Canvas Colorimetric Analyzer, Synthetic Heatmap Generator, OOD Filter |
 | **Mapping** | Leaflet, OpenStreetMap (Zero paid API keys required) |
 | **Backend API** | Python 3.10+, FastAPI, Uvicorn, Pydantic V2 |
 | **Machine Learning**| PyTorch, Torchvision, Pillow, NumPy, Scikit-learn |
@@ -130,7 +137,37 @@ By grounding image classification in ecological taxonomy, behavioral notes, and 
 
 ---
 
-## 7. AI Methodology & Dual-Engine Architecture
+## 7. Repository Directory Structure
+
+```
+EcoVision/
+├── backend/
+│   ├── app/
+│   │   ├── api/endpoints/       # REST endpoints (predict, observations, species, map, auth, dashboard)
+│   │   ├── core/                # Settings, security, and CORS configuration
+│   │   ├── db/                  # Supabase database client and initial seed data
+│   │   ├── ml/                  # PyTorch ResNet-50 classifier, Grad-CAM, species mappings
+│   │   ├── schemas/             # Pydantic V2 validation schemas
+│   │   └── services/            # Observation service and image storage management
+│   ├── tests/                   # Pytest test suite & end-to-end acceptance tests
+│   ├── Dockerfile               # Multi-stage container build
+│   └── requirements.txt
+├── frontend/
+│   ├── public/                  # Manifest, service worker (sw.js), species photos, PWA PNG icons
+│   ├── src/
+│   │   ├── components/          # Reusable UI components (Navbar, ConfidenceBadge, GradCamViewer, Map, etc.)
+│   │   ├── pages/               # IdentifyPage, JournalPage, MapPage, DashboardPage, SpeciesPage, AboutPage
+│   │   ├── services/            # Client-side inference, Supabase client, REST API client
+│   │   └── types/               # TypeScript interfaces and domain taxonomy types
+│   └── package.json
+├── training/                    # Standalone PyTorch training pipeline, data augmentations & evaluation
+├── docker-compose.yml           # Full-stack container orchestration
+└── README.md                    # Platform documentation
+```
+
+---
+
+## 8. AI Methodology & Dual-Engine Architecture
 
 EcoVision implements a resilient **Dual-Engine Architecture** ensuring seamless field operations under any connectivity conditions:
 
@@ -161,7 +198,7 @@ To prevent false-positive classifications on everyday non-avian objects (food, p
 
 ---
 
-## 8. Supported Bird Species Catalog
+## 9. Supported Bird Species Catalog
 
 The platform launches pre-seeded with 20 authentic ornithological profiles:
 - **Indian Peafowl** (*Pavo cristatus*) — Phasianidae [Least Concern]
@@ -172,7 +209,7 @@ The platform launches pre-seeded with 20 authentic ornithological profiles:
 - **Black-crowned Night Heron** (*Nycticorax nycticorax*) — Ardeidae [Least Concern]
 - **Purple Sunbird** (*Cinnyris asiaticus*) — Nectariniidae [Least Concern]
 - **Barn Owl** (*Tyto alba*) — Tytonidae [Least Concern]
-- **Indian Vulture** (*Gyps indicus*) — Accipitridae [Critically Endangered]
+- **Indian Vulture** (*Gyps indicus*) — Critically Endangered
 - **Black-rumped Flameback** (*Dinopium benghalense*) — Picidae [Least Concern]
 - **Spot-billed Pelican** (*Pelecanus philippensis*) — Pelecanidae [Near Threatened]
 - **Red-vented Bulbul** (*Pycnonotus cafer*) — Pycnonotidae [Least Concern]
@@ -187,7 +224,7 @@ The platform launches pre-seeded with 20 authentic ornithological profiles:
 
 ---
 
-## 9. Model Training & Evaluation Pipeline
+## 10. Model Training & Evaluation Pipeline
 
 The `training/` directory contains a standalone, reproducible training pipeline:
 - **`training/dataset.py`**: Handles dataset loading, train/validation/test partitioning (70/20/10), and biological data augmentations (RandomResizedCrop, RandomHorizontalFlip, Rotation $\le 15^\circ$, ColorJitter).
@@ -196,7 +233,7 @@ The `training/` directory contains a standalone, reproducible training pipeline:
 
 ---
 
-## 10. Database Schema & Security
+## 11. Database Schema & Security
 
 Relational PostgreSQL schema managed in Supabase:
 - **`public.species`**: Primary taxonomy table indexed by slug identifier.
@@ -208,7 +245,7 @@ Relational PostgreSQL schema managed in Supabase:
 
 ---
 
-## 11. Local Development Setup
+## 12. Local Development & PWA Installation Setup
 
 ### Prerequisites
 - Python 3.10 or higher
@@ -250,9 +287,24 @@ npm run dev
 ```
 Frontend will be live at `http://localhost:5173`.
 
+### 4. PWA Installation (Zero-Badge WebAPK Mobile & Desktop)
+
+EcoVision is fully compliant with Google WebAPK and PWA standards:
+- **Android (Chrome)**:
+  1. If an older browser shortcut exists on your home screen, delete/remove it first.
+  2. Open `https://ecovisionai.vercel.app/` in Google Chrome and refresh once.
+  3. Tap the **"Install App"** button in the EcoVision navbar, or tap Chrome's three dots (`⋮`) $\rightarrow$ **"Install app"**.
+  4. Tap **Install** on the system dialog. Android mints a native **WebAPK package**—the resulting icon appears in your home screen and app drawer **without any Chrome browser badge**.
+- **iOS (Safari)**:
+  1. Open `https://ecovisionai.vercel.app/` in Safari.
+  2. Tap the **Share** button ($\uparrow$).
+  3. Tap **"Add to Home Screen"** $\rightarrow$ **Add**.
+- **Desktop (Chrome / Edge / Brave)**:
+  - Click the **Install** icon in the browser address bar, or tap the **"Install App"** button in the EcoVision navbar.
+
 ---
 
-## 12. Automated Testing Suite
+## 13. Automated Testing Suite
 
 EcoVision features an automated pytest test suite covering API health, prediction, Grad-CAM generation, species retrieval, observation persistence, dashboard metrics, and end-to-end user workflows:
 
@@ -268,7 +320,7 @@ python -m tests.test_end_to_end_acceptance
 
 ---
 
-## 13. Docker Deployment
+## 14. Docker Deployment
 
 ### Run Complete Stack with Docker Compose
 ```bash
@@ -289,7 +341,7 @@ Compatible with:
 
 ---
 
-## 14. Responsible AI & Ethical Birding Guidelines
+## 15. Responsible AI & Ethical Birding Guidelines
 
 1. **AI Decision Support**: The model is an identification assistant. Predictions should always be cross-referenced with plumage patterns, vocalizations, and seasonal range maps.
 2. **Coordinate Blurring**: Coordinates are rounded on public map endpoints to obscure precise nest locations of threatened or sensitive species.
@@ -299,6 +351,6 @@ Compatible with:
 
 ---
 
-## 15. License & Academic Attribution
+## 16. License & Academic Attribution
 
 This project is licensed under the **MIT License**. Created for academic demonstration, environmental science presentations, and AI/ML portfolio evaluation.

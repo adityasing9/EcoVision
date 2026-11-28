@@ -140,8 +140,18 @@ export const Navbar: React.FC = () => {
             )}
           </div>
 
-          {/* Mobile hamburger button */}
+          {/* Mobile actions */}
           <div className="lg:hidden flex items-center gap-2">
+            {deferredPrompt && (
+              <button
+                onClick={handleInstallClick}
+                className="px-2.5 py-1.5 rounded-xl bg-nature-100 hover:bg-nature-200 text-nature-900 border border-nature-300 font-semibold text-xs flex items-center gap-1.5 transition shadow-xs"
+                title="Install EcoVision App (Badge-Free PWA)"
+              >
+                <Download className="w-3.5 h-3.5 text-nature-700" />
+                <span>Install</span>
+              </button>
+            )}
             <button
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
               className="p-2 rounded-xl text-slate-600 hover:bg-slate-100"
