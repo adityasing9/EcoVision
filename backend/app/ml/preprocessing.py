@@ -11,20 +11,38 @@ import io
 from typing import Sequence
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 IMAGE_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 IMAGE_STD = np.array([0.47853944, 0.4732864, 0.47434163], dtype=np.float32)
 
+# A decoded image costs ~4 bytes per pixel. Without this cap a 0.45MB upload of
+# 12000x12000 pixels decodes to 1.4GB and takes the service down (it is public
+# and unauthenticated), so the budget is checked before the pixels are decoded.
+MAX_DECODE_PIXELS = 30_000_000
+
+
+class ImageTooLargeError(ValueError):
+    """Raised when an upload decodes beyond MAX_DECODE_PIXELS."""
+
 
 def load_rgb_image(image_bytes: bytes) -> Image.Image:
-    """Decodes an upload into an RGB image, rejecting anything Pillow cannot read."""
+    """Decodes an upload into an RGB image, rejecting oversized or unreadable files."""
     try:
         image = Image.open(io.BytesIO(image_bytes))
+        width, height = image.size
+        if width * height > MAX_DECODE_PIXELS:
+            raise ImageTooLargeError(
+                f"Image is {width}x{height} ({width * height / 1e6:.0f} MP); the limit is "
+                f"{MAX_DECODE_PIXELS / 1e6:.0f} MP. Downscale the photo and retry."
+            )
         image.load()
+        # Honour camera orientation metadata so portrait shots are not fed sideways.
+        return ImageOps.exif_transpose(image).convert("RGB")
+    except ImageTooLargeError:
+        raise
     except Exception as e:
         raise ValueError(f"Invalid image file or format: {e}")
-    return image.convert("RGB")
 
 
 def to_tensor(image: Image.Image, size: int) -> np.ndarray:
