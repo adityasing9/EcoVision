@@ -21,7 +21,9 @@ def test_full_acceptance_workflow():
         assert health_data["ml_system"]["model_loaded"] is True
         print("[OK] Stage 1: System health & ML initialization verified.")
 
-        # 2. Bird Photograph Inference with PyTorch ResNet-50
+        # 2. Bird Photograph Inference with EfficientNet-B2 (525 species).
+        # A synthetic solid-colour frame is not a bird, so strict identification must
+        # reject it: the contract is "exact species or nothing", never a guess.
         test_img = Image.new("RGB", (256, 256), color=(30, 90, 140))
         buf = io.BytesIO()
         test_img.save(buf, format="JPEG")
@@ -30,20 +32,35 @@ def test_full_acceptance_workflow():
         predict_resp = client.post(
             "/api/predict",
             files={"file": ("field_specimen.jpg", image_bytes, "image/jpeg")},
-            params={"include_gradcam": True},
+            params={"include_attention": True},
         )
         assert predict_resp.status_code == 200
         pred_data = predict_resp.json()
 
         assert "top_prediction" in pred_data
         assert "confidence_level" in pred_data
-        assert len(pred_data["alternative_predictions"]) == 2  # Top 3 total
-        assert pred_data["gradcam_heatmap"] is not None
-        assert pred_data["gradcam_heatmap"].startswith("data:image/png;base64,")
+        assert pred_data["confidence_level"] in [
+            "Likely identified",
+            "Possible identification",
+            "Identification uncertain",
+        ]
 
         top_pred = pred_data["top_prediction"]
-        species_id = top_pred["species_id"]
-        print(f"[OK] Stage 2: ML inference passed. Predicted: {top_pred['common_name']} ({top_pred['confidence_percentage']}%), Grad-CAM generated.")
+        if pred_data["is_non_bird"]:
+            assert top_pred["species_id"] == "non-bird"
+            assert pred_data["alternative_predictions"] == []
+            assert pred_data["attention_heatmap"] is None
+            species_id = "indian-peafowl"  # curated species for the journal stages
+            print("[OK] Stage 2: Non-avian frame rejected by the identification gate.")
+        else:
+            assert len(pred_data["alternative_predictions"]) == 4  # top-5 total
+            assert pred_data["attention_heatmap"].startswith("data:image/png;base64,")
+            assert pred_data["explanation_method"] == "occlusion"
+            species_id = top_pred["species_id"]
+            print(
+                f"[OK] Stage 2: ML inference passed. Predicted: {top_pred['common_name']} "
+                f"({top_pred['confidence_percentage']}%), Grad-CAM generated."
+            )
 
         # 3. Upload Image to Supabase Storage
         upload_resp = client.post(

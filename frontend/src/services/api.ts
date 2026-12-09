@@ -11,7 +11,8 @@ import {
 } from "../types";
 import { supabase } from "./supabase";
 import { LOCAL_SPECIES_CATALOG } from "./catalogData";
-import { runClientInference } from "./clientInference";
+import { runClientInference, InferenceProgress } from "./clientInference";
+import { MODEL_SPECIES_CATALOG, filterSpeciesList } from "./modelCatalog";
 
 // Intelligent backend detection:
 // In production without an active custom backend or if pointing to an unhosted domain, default to direct Supabase / Web ML architecture
@@ -308,19 +309,24 @@ function saveLocalObservation(obs: Observation): void {
 
 export const api = {
   // 1. AI Inference
-  async predictBird(file: File, includeGradcam: boolean = true): Promise<PredictionResult> {
+  async predictBird(
+    file: File,
+    includeGradcam: boolean = true,
+    onProgress?: (progress: InferenceProgress) => void
+  ): Promise<PredictionResult> {
+    onProgress?.({ phase: "initializing", fraction: 0, detail: "Contacting analysis service…" });
     if (backendOnline && API_BASE) {
       try {
         const formData = new FormData();
         formData.append("file", file);
 
         const res = await fetchWithTimeout(
-          `${API_BASE}/api/predict?include_gradcam=${includeGradcam}`,
+          `${API_BASE}/api/predict?include_attention=${includeGradcam}`,
           {
             method: "POST",
             body: formData,
           },
-          4000
+          8000
         );
 
         if (res.ok) {
@@ -333,8 +339,8 @@ export const api = {
       }
     }
 
-    // High fidelity browser inference fallback with Grad-CAM and calibrated confidence
-    return await runClientInference(file, includeGradcam);
+    // Server unreachable: classify on-device with the same EfficientNet-B2 weights.
+    return await runClientInference(file, includeGradcam, onProgress);
   },
 
   // 2. Image Upload
@@ -659,6 +665,11 @@ export const api = {
 
   // 4. Species Explorer
   async getSpeciesList(query?: string, habitat?: string): Promise<SpeciesListItem[]> {
+    // The 525-class model label set is the source of truth for the explorer; the backend only
+    // holds the seeded monographs. Its response is therefore merged in as best-effort enrichment
+    // for ids that overlap the catalogue and can never shrink or reorder the 525 model species.
+    let catalog: SpeciesListItem[] = MODEL_SPECIES_CATALOG.slice();
+
     if (backendOnline && API_BASE) {
       try {
         const q = new URLSearchParams();
@@ -667,7 +678,27 @@ export const api = {
 
         const res = await fetchWithTimeout(`${API_BASE}/api/species?${q.toString()}`, {}, 2500);
         if (res.ok) {
-          return await res.json();
+          const remote: SpeciesListItem[] = await res.json();
+          if (Array.isArray(remote) && remote.length > 0) {
+            const remoteById = new Map(remote.map((item) => [item.id, item] as const));
+            catalog = MODEL_SPECIES_CATALOG.map((item) => {
+              const extra = remoteById.get(item.id);
+              if (!extra) return item;
+              return {
+                ...item,
+                common_name: extra.common_name || item.common_name,
+                scientific_name: extra.scientific_name || item.scientific_name,
+                family: extra.family || item.family,
+                order_name: extra.order_name || item.order_name,
+                habitat_types:
+                  Array.isArray(extra.habitat_types) && extra.habitat_types.length > 0
+                    ? extra.habitat_types
+                    : item.habitat_types,
+                conservation_status: extra.conservation_status || item.conservation_status,
+                image_url: extra.image_url || item.image_url,
+              };
+            });
+          }
         } else {
           backendOnline = false;
         }
@@ -676,32 +707,7 @@ export const api = {
       }
     }
 
-    let items = Object.values(LOCAL_SPECIES_CATALOG).map((s) => ({
-      id: s.id,
-      common_name: s.common_name,
-      scientific_name: s.scientific_name,
-      family: s.family,
-      order_name: s.order_name,
-      habitat_types: s.habitat_types,
-      conservation_status: s.conservation_status,
-      image_url: s.image_url,
-    }));
-
-    if (query) {
-      const qLower = query.toLowerCase();
-      items = items.filter(
-        (s) =>
-          s.common_name.toLowerCase().includes(qLower) ||
-          s.scientific_name.toLowerCase().includes(qLower) ||
-          s.family.toLowerCase().includes(qLower)
-      );
-    }
-
-    if (habitat) {
-      items = items.filter((s) => s.habitat_types.includes(habitat));
-    }
-
-    return items;
+    return filterSpeciesList(catalog, query, habitat);
   },
 
   async getSpeciesById(id: string): Promise<Species> {

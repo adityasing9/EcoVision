@@ -118,7 +118,7 @@ export const AboutPage: React.FC = () => {
           </div>
           <div className="p-3 bg-nature-50 rounded-xl border border-nature-100">
             <span className="text-slate-400 block mb-1">Deep Learning</span>
-            <span className="font-bold text-nature-900">PyTorch ResNet-50</span>
+            <span className="font-bold text-nature-900">PyTorch EfficientNet-B2</span>
           </div>
           <div className="p-3 bg-nature-50 rounded-xl border border-nature-100">
             <span className="text-slate-400 block mb-1">Database & Storage</span>

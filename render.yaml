@@ -1,0 +1,31 @@
+# Render Blueprint for the EcoVision inference API.
+# The image is built from backend/Dockerfile with the ONNX graph baked in, so the
+# service needs no build step beyond Docker and no persistent disk.
+services:
+  - type: web
+    name: ecovision-api
+    runtime: docker
+    region: oregon
+    # ONNX Runtime (no torch) keeps RSS well inside the 512 MB Free tier.
+    # If startup or inference ever OOMs, the next useful tier is Standard (2 GB):
+    # Starter is also 512 MB and only removes the idle spin-down.
+    plan: free
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: false
+    envVars:
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      - key: ENVIRONMENT
+        value: production
+      # Replace with your Vercel deployment origin(s); comma-separated.
+      - key: ALLOWED_ORIGINS
+        value: "https://your-vercel-app.vercel.app"
+      # Set these in the Render dashboard (sync: false keeps them out of git).
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false

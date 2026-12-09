@@ -115,7 +115,7 @@ export const LandingPage: React.FC = () => {
                   <div className="flex items-center justify-between text-xs font-mono text-nature-800 mb-1">
                     <span className="flex items-center gap-1 font-semibold">
                       <Sparkles className="w-3.5 h-3.5 text-nature-600" />
-                      ResNet-50 Inference
+                      EfficientNet-B2 Inference
                     </span>
                     <span className="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-bold">
                       94.6% Confidence
@@ -168,7 +168,7 @@ export const LandingPage: React.FC = () => {
             {
               step: "02",
               title: "PyTorch Inference",
-              desc: "Pretrained ResNet-50 evaluates visual features, returning top-3 species probabilities.",
+              desc: "A fine-tuned EfficientNet-B2 evaluates plumage and shape, returning the five most likely species with calibrated confidence.",
               icon: Layers,
             },
             {

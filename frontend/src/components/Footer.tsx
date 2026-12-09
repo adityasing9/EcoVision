@@ -21,7 +21,7 @@ export const Footer: React.FC = () => {
             </p>
             <div className="pt-2">
               <span className="text-[11px] font-mono bg-nature-900 text-nature-300 px-2.5 py-1 rounded border border-nature-800">
-                ResNet-50 + PyTorch
+                EfficientNet-B2 + PyTorch
               </span>
             </div>
           </div>

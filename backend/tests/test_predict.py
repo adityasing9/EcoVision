@@ -16,7 +16,7 @@ def test_predict_endpoint_with_valid_image():
     response = client.post(
         "/api/predict",
         files={"file": ("bird.jpg", image_bytes, "image/jpeg")},
-        params={"include_gradcam": True},
+        params={"include_attention": True},
     )
 
     assert response.status_code == 200
@@ -36,7 +36,7 @@ def test_predict_endpoint_with_valid_image():
     assert data["is_uncertain"] is True
     assert data["top_prediction"]["species_id"] == "non-bird"
     assert data["alternative_predictions"] == []
-    assert data["gradcam_heatmap"] is None
+    assert data["attention_heatmap"] is None
 
 
 def test_predict_invalid_file_type():

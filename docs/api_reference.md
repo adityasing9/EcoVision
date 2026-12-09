@@ -9,7 +9,7 @@ Base URL: `http://localhost:8000/api`
 ## 1. System Health
 
 ### `GET /api/health`
-Returns system diagnostics, database connection status, active PyTorch architecture, device, and confidence thresholds.
+Returns system diagnostics, database connection status, active model architecture and inference runtime, device, and confidence thresholds.
 
 **Response `200 OK`**:
 ```json
@@ -23,11 +23,11 @@ Returns system diagnostics, database connection status, active PyTorch architect
     "provider": "Supabase PostgreSQL"
   },
   "ml_system": {
-    "architecture": "resnet50",
+    "architecture": "efficientnet_b2",
+    "runtime": "onnxruntime",
     "device": "cpu",
     "model_loaded": true,
-    "torch_version": "2.12.0+cpu",
-    "classes_supported": 20
+    "classes_supported": 525
   },
   "thresholds": {
     "high": 0.8,
@@ -41,11 +41,11 @@ Returns system diagnostics, database connection status, active PyTorch architect
 ## 2. AI Identification & Explainability
 
 ### `POST /api/predict`
-Analyzes an uploaded bird photograph using PyTorch ResNet-50 transfer learning.
+Analyzes an uploaded bird photograph with the ONNX export of the fine-tuned EfficientNet-B2 checkpoint (`chriamue/bird-species-classifier`, 525 species).
 
 - **Content-Type**: `multipart/form-data`
 - **Query Parameters**:
-  - `include_gradcam` (bool, default `true`): Whether to generate Grad-CAM visual attention overlay.
+  - `include_attention` (bool, default `true`): Whether to compute the occlusion attention overlay.
 
 **Form Data**:
 - `file`: Image binary (JPEG, PNG, WebP)
@@ -62,24 +62,39 @@ Analyzes an uploaded bird photograph using PyTorch ResNet-50 transfer learning.
   },
   "alternative_predictions": [
     {
-      "species_id": "white-throated-kingfisher",
-      "common_name": "White-throated Kingfisher",
-      "scientific_name": "Halcyon smyrnensis",
-      "confidence": 0.032,
-      "confidence_percentage": 3.2
+      "species_id": "house-sparrow",
+      "common_name": "House Sparrow",
+      "scientific_name": "Passer domesticus",
+      "confidence": 0.021,
+      "confidence_percentage": 2.1
     },
     {
-      "species_id": "great-hornbill",
-      "common_name": "Great Hornbill",
-      "scientific_name": "Buceros bicornis",
-      "confidence": 0.012,
-      "confidence_percentage": 1.2
+      "species_id": "indian-roller",
+      "common_name": "Indian Roller",
+      "scientific_name": "Coracias benghalensis",
+      "confidence": 0.014,
+      "confidence_percentage": 1.4
+    },
+    {
+      "species_id": "osprey",
+      "common_name": "Osprey",
+      "scientific_name": "Pandion haliaetus",
+      "confidence": 0.009,
+      "confidence_percentage": 0.9
+    },
+    {
+      "species_id": "barn-owl",
+      "common_name": "Barn Owl",
+      "scientific_name": "Tyto alba",
+      "confidence": 0.005,
+      "confidence_percentage": 0.5
     }
   ],
   "confidence_level": "Likely identified",
   "threshold_applied": 0.8,
   "is_uncertain": false,
-  "guidance_message": "Model exhibits strong visual correspondence with Indian Peafowl (94.6%).",
+  "is_non_bird": false,
+  "guidance_message": "Strong visual match for Indian Peafowl (94.6%). Cross-check range, habitat and season before treating the record as verified.",
   "species_details": {
     "id": "indian-peafowl",
     "common_name": "Indian Peafowl",
@@ -88,11 +103,18 @@ Analyzes an uploaded bird photograph using PyTorch ResNet-50 transfer learning.
     "order_name": "Galliformes",
     "conservation_status": "Least Concern (LC)"
   },
-  "gradcam_heatmap": "data:image/png;base64,...",
-  "model_architecture": "resnet50",
+  "attention_heatmap": "data:image/png;base64,...",
+  "explanation_method": "occlusion",
+  "model_architecture": "efficientnet_b2",
   "disclaimer": "AI-assisted prediction tool. Predictions may reflect visual similarity..."
 }
 ```
+
+**Response Notes**:
+- `top_prediction` plus four `alternative_predictions` form the ranked top-5 (`TOP_K_PREDICTIONS=5`), ordered by descending confidence.
+- `explanation_method` states how `attention_heatmap` was produced, and is `"occlusion"`: the server masks cells of a 6 x 6 grid, re-runs the graph, and records where the predicted class probability drops. Masking is gradient-free, so it works on the ONNX graph. `attention_heatmap` is `null` when no overlay was requested or produced.
+- `species_details` is populated only for the six classes that share a curated monograph. For the other 519 classes it is `null` and `scientific_name` is an empty string, while `species_id` is a slug of the model label (for example `black-throated-sparrow`) and `common_name` is the title-cased model label.
+- When the strict gate rejects an ambiguous match or the image holds no bird above threshold, `is_non_bird` is `true`, `alternative_predictions` is empty, `top_prediction.species_id` is `"non-bird"`, and `attention_heatmap` is `null`.
 
 ---
 
@@ -103,10 +125,13 @@ Queries species catalog with optional text search and filters.
 - **Parameters**:
   - `query` (string, optional): Search by common or scientific name
   - `habitat` (string, optional): Filter by habitat (e.g. Forest, Wetland)
+  - `order` (string, optional): Filter by taxonomic order (e.g. Passeriformes)
   - `limit` (int, default 50)
 
+The catalog holds 20 curated monographs, a subset of the 525 classes the classifier can identify. Only six model classes resolve to a curated entry — `PEACOCK` -> `indian-peafowl`, `BARN OWL` -> `barn-owl`, `INDIAN VULTURE` -> `indian-vulture`, `OSPREY` -> `osprey`, `INDIAN ROLLER` -> `indian-roller`, `HOUSE SPARROW` -> `house-sparrow`.
+
 ### `GET /api/species/{species_id}`
-Returns the comprehensive natural-history monograph for a specific avian species.
+Returns the comprehensive natural-history monograph for a specific avian species. Model classes that have no curated monograph return `404`.
 
 ---
 

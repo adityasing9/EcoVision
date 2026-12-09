@@ -4,7 +4,10 @@ Contains scientific taxonomy, ecological traits, conservation status,
 and geographic distributions for supported avian species.
 """
 
+import re
 from typing import Dict, Any, List
+
+from app.ml.model_labels import MODEL_LABELS
 
 SPECIES_CATALOG: Dict[str, Dict[str, Any]] = {
   "indian-peafowl": {
@@ -338,6 +341,67 @@ def get_species_by_id(species_id: str) -> Dict[str, Any]:
     return SPECIES_CATALOG.get(species_id)
 
 
+# ---------------------------------------------------------------------------
+# Model label <-> species mapping
+#
+# The classifier exposes 525 output classes, so its label set (not the curated
+# monograph catalog) defines what EcoVision can identify. Six model classes
+# correspond to curated monographs; those reuse the curated entry, every other
+# class gets a slug derived from its model label.
+# ---------------------------------------------------------------------------
+
+MODEL_LABEL_TO_CATALOG_ID: Dict[str, str] = {
+    "PEACOCK": "indian-peafowl",
+    "BARN OWL": "barn-owl",
+    "INDIAN VULTURE": "indian-vulture",
+    "OSPREY": "osprey",
+    "INDIAN ROLLER": "indian-roller",
+    "HOUSE SPARROW": "house-sparrow",
+}
+
+
+def _slugify_model_label(label: str) -> str:
+    """ASCII-only slug; must stay byte-identical to `slugifyModelLabel` in the frontend."""
+    slug = re.sub(r"[^a-z0-9]+", "-", label.lower().replace("'", ""))
+    return slug.strip("-")
+
+
+def _title_case_model_label(label: str) -> str:
+    """'BLACK-THROATED SPARROW' -> 'Black-throated Sparrow'."""
+    words = []
+    for word in label.split():
+        head, *tail = word.split("-")
+        words.append("-".join([head.capitalize()] + [part.lower() for part in tail]))
+    return " ".join(words)
+
+
+MODEL_SPECIES_IDS: List[str] = [
+    MODEL_LABEL_TO_CATALOG_ID.get(label, _slugify_model_label(label)) for label in MODEL_LABELS
+]
+
+if len(set(MODEL_SPECIES_IDS)) != len(MODEL_SPECIES_IDS):
+    raise RuntimeError("Duplicate species ids generated from the model label set.")
+
+
 def get_species_id_by_index(idx: int) -> str:
-    species_keys = list(SPECIES_CATALOG.keys())
-    return species_keys[idx % len(species_keys)]
+    return MODEL_SPECIES_IDS[idx]
+
+
+def get_model_label_by_index(idx: int) -> str:
+    return MODEL_LABELS[idx]
+
+
+def get_common_name_by_index(idx: int) -> str:
+    curated = SPECIES_CATALOG.get(MODEL_SPECIES_IDS[idx])
+    return curated["common_name"] if curated else _title_case_model_label(MODEL_LABELS[idx])
+
+
+def get_scientific_name_by_index(idx: int) -> str:
+    """Empty string for model classes without a curated monograph."""
+    curated = SPECIES_CATALOG.get(MODEL_SPECIES_IDS[idx])
+    return curated["scientific_name"] if curated else ""
+
+
+def get_curated_species_by_index(idx: int) -> Dict[str, Any]:
+    """Full monograph when the predicted class is a curated species, else None."""
+    return SPECIES_CATALOG.get(MODEL_SPECIES_IDS[idx])
