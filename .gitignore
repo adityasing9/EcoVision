@@ -60,3 +60,10 @@ ml/weights/*
 # OS
 .DS_Store
 Thumbs.db
+
+# Environment files with suffixes (keep the template)
+.env.*
+!.env.example
+
+# Vercel project metadata
+.vercel/

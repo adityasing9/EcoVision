@@ -49,7 +49,8 @@ export interface PredictionResult {
   is_non_bird?: boolean;
   guidance_message: string;
   species_details?: Species;
-  gradcam_heatmap?: string;
+  attention_heatmap?: string;
+  explanation_method?: string;
   model_architecture: string;
   disclaimer: string;
 }

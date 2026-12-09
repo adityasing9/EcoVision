@@ -5,6 +5,7 @@ Bird Species Identification Inference Endpoint.
 import logging
 from fastapi import APIRouter, File, UploadFile, Query, HTTPException, status
 from app.ml.classifier import classifier_service
+from app.ml.preprocessing import ImageTooLargeError
 from app.schemas.prediction import PredictionResult
 from app.services.storage_service import storage_service
 
@@ -13,17 +14,19 @@ logger = logging.getLogger("ecovision.api.predict")
 
 
 @router.post("/predict", response_model=PredictionResult)
-async def predict_bird_species(
+def predict_bird_species(
     file: UploadFile = File(..., description="Bird photograph (JPEG, PNG, WebP)"),
-    include_gradcam: bool = Query(True, description="Generate Grad-CAM visual attention heatmap"),
+    include_attention: bool = Query(
+        True, description="Generate an occlusion-sensitivity attention heatmap"
+    ),
 ):
     """
-    Analyzes an uploaded bird photograph using PyTorch ResNet-50 transfer learning.
-    Computes top-3 species predictions, calibrated confidence levels, ecological details,
-    and optional Grad-CAM explainability visualization.
+    Analyzes an uploaded bird photograph with the fine-tuned EfficientNet-B2 checkpoint
+    (525 species). Computes top-5 predictions, confidence gating, ecological details for
+    curated species, and an optional occlusion-sensitivity attention overlay.
     """
     content_type = file.content_type or "image/jpeg"
-    contents = await file.read()
+    contents = file.file.read()
 
     # Validate image file
     storage_service.validate_image_file(contents, content_type)
@@ -31,9 +34,14 @@ async def predict_bird_species(
     try:
         result = classifier_service.predict_image(
             image_bytes=contents,
-            include_gradcam=include_gradcam,
+            include_attention=include_attention,
         )
         return result
+    except ImageTooLargeError as too_large:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=str(too_large),
+        )
     except ValueError as ve:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

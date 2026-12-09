@@ -27,7 +27,12 @@ class PredictionResult(BaseModel):
     is_non_bird: bool = False
     guidance_message: str
     species_details: Optional[SpeciesResponse] = None
-    gradcam_heatmap: Optional[str] = Field(None, description="Base64 encoded Grad-CAM attention overlay PNG")
+    attention_heatmap: Optional[str] = Field(
+        None, description="Base64 encoded occlusion-sensitivity attention overlay PNG"
+    )
+    explanation_method: Optional[str] = Field(
+        None, description="How the attention overlay was produced, e.g. 'occlusion'"
+    )
     model_architecture: str
     disclaimer: str = (
         "AI-assisted prediction tool. Predictions may reflect visual similarity or dataset bias "

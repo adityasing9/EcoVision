@@ -1,8 +1,11 @@
-import React, { useState, useRef } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { api } from "../services/api";
 import { PredictionResult } from "../types";
+import { InferenceProgress } from "../services/clientInference";
+import { SUPPORTED_CURATED_SPECIES } from "../services/modelCatalog";
+import { MODEL_ID } from "../services/modelLabels";
 import { ConfidenceBadge } from "../components/ConfidenceBadge";
-import { GradCamViewer } from "../components/GradCamViewer";
+import { AttentionMapViewer } from "../components/AttentionMapViewer";
 import { CameraModal } from "../components/CameraModal";
 import { ObservationModal } from "../components/ObservationModal";
 import {
@@ -15,46 +18,44 @@ import {
   Info,
   CheckCircle,
   HelpCircle,
-  Layers,
   ArrowRight,
   ShieldAlert,
+  Cpu,
+  RefreshCw,
 } from "lucide-react";
 
-const SAMPLE_SPECIMENS = [
-  {
-    name: "Indian Peafowl",
-    url: "/species/indian-peafowl.jpg",
-    desc: "National bird of India, iridescent plumage",
-  },
-  {
-    name: "White-throated Kingfisher",
-    url: "/species/white-throated-kingfisher.jpg",
-    desc: "Wetland & tree percher, dagger beak",
-  },
-  {
-    name: "Great Hornbill",
-    url: "/species/great-hornbill.jpg",
-    desc: "Canopy seed disperser with casque",
-  },
-  {
-    name: "Spot-billed Pelican",
-    url: "/species/spot-billed-pelican.jpg",
-    desc: "Colonial wader with giant gular pouch",
-  },
-  {
-    name: "Indian Vulture",
-    url: "/species/indian-vulture.jpg",
-    desc: "Keystone sanitation scavenger",
-  },
-];
+const SAMPLE_SPECIMENS = SUPPORTED_CURATED_SPECIES.filter((species) => species.image_url).slice(0, 6);
 
-const LOADING_STEPS = [
-  "Normalizing specimen resolution & aspect ratio...",
-  "Passing through ResNet-50 deep convolutional backbone...",
-  "Evaluating bill morphology, wing structure & plumage...",
-  "Generating Grad-CAM visual attention gradients...",
-  "Fetching ornithological taxonomy and IUCN data...",
-];
+const FALLBACK_MODEL_SUMMARY = "EfficientNet-B2 · 525 species";
+
+interface ModelProvenance {
+  title: string;
+  detail: string;
+}
+
+/**
+ * Describes whichever engine answered. `model_architecture` carries the provider
+ * identifier: "gpt-*" when OpenAI's vision model answered server-side, otherwise
+ * the local EfficientNet-B2 model that runs in the browser as an offline fallback.
+ */
+function describeProvider(modelArchitecture?: string): ModelProvenance {
+  if (modelArchitecture?.toLowerCase().startsWith("gpt")) {
+    return {
+      title: "OpenAI vision · server-side",
+      detail: "Answered by our API, so results are not limited to a fixed 525-class label set.",
+    };
+  }
+  if (modelArchitecture) {
+    return {
+      title: FALLBACK_MODEL_SUMMARY,
+      detail: `${MODEL_ID} · 96.8% top-1 on the validation split. Offline fallback in your browser — the API was unreachable.`,
+    };
+  }
+  return {
+    title: "OpenAI vision · server-side",
+    detail: "Our API identifies photos server-side; EfficientNet-B2 runs in your browser only as an offline fallback.",
+  };
+}
 
 export const IdentifyPage: React.FC = () => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -62,12 +63,22 @@ export const IdentifyPage: React.FC = () => {
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [isLogModalOpen, setIsLogModalOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [loadingStepIdx, setLoadingStepIdx] = useState(0);
+  const [progress, setProgress] = useState<InferenceProgress | null>(null);
   const [prediction, setPrediction] = useState<PredictionResult | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const rankedCandidates = useMemo(() => {
+    if (!prediction) return [];
+    return [prediction.top_prediction, ...prediction.alternative_predictions];
+  }, [prediction]);
+
+  const provenance = useMemo(
+    () => describeProvider(prediction?.model_architecture),
+    [prediction]
+  );
 
   const handleFileChange = (file: File) => {
     setSelectedFile(file);
@@ -75,61 +86,43 @@ export const IdentifyPage: React.FC = () => {
     setPrediction(null);
     setErrorMsg(null);
     setSaveSuccessMsg(null);
+    setProgress(null);
   };
 
-  const handleSelectSample = async (sample: typeof SAMPLE_SPECIMENS[0]) => {
+  const handleSelectSample = async (imageUrl: string, name: string) => {
     try {
-      setIsLoading(true);
       setErrorMsg(null);
       setPrediction(null);
-      setPreviewUrl(sample.url);
-
-      // Fetch sample image as Blob then File
-      const response = await fetch(sample.url);
+      setProgress(null);
+      const response = await fetch(imageUrl);
+      if (!response.ok) throw new Error("Sample unavailable");
       const blob = await response.blob();
-      const file = new File([blob], `${sample.name.toLowerCase().replace(/\s+/g, "-")}.jpg`, {
-        type: "image/jpeg",
-      });
-      setSelectedFile(file);
-      setIsLoading(false);
-    } catch (err: any) {
-      setIsLoading(false);
-      setErrorMsg("Failed to load sample image. Please try uploading a file.");
+      handleFileChange(
+        new File([blob], `${name.toLowerCase().replace(/\s+/g, "-")}.jpg`, { type: "image/jpeg" })
+      );
+    } catch {
+      setErrorMsg("Could not load that sample image. Please upload your own photograph.");
     }
   };
 
   const handleAnalyze = async () => {
-    if (!selectedFile && !previewUrl) return;
+    if (!selectedFile) return;
 
     setIsLoading(true);
     setErrorMsg(null);
     setPrediction(null);
     setSaveSuccessMsg(null);
-
-    // Multi-stage loading stepper simulation
-    setLoadingStepIdx(0);
-    const interval = setInterval(() => {
-      setLoadingStepIdx((prev) => (prev < LOADING_STEPS.length - 1 ? prev + 1 : prev));
-    }, 600);
+    setProgress({ phase: "initializing", fraction: 0, detail: "Preparing analysis…" });
 
     try {
-      let fileToSend = selectedFile;
-      if (!fileToSend && previewUrl) {
-        const response = await fetch(previewUrl);
-        const blob = await response.blob();
-        fileToSend = new File([blob], "specimen.jpg", { type: "image/jpeg" });
-      }
-
-      if (!fileToSend) throw new Error("No image file available.");
-
-      const result = await api.predictBird(fileToSend, true);
-      clearInterval(interval);
+      const result = await api.predictBird(selectedFile, true, setProgress);
       setPrediction(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Identification failed.";
+      setErrorMsg(message);
+    } finally {
       setIsLoading(false);
-    } catch (err: any) {
-      clearInterval(interval);
-      setIsLoading(false);
-      setErrorMsg(err.message || "Identification analysis failed.");
+      setProgress(null);
     }
   };
 
@@ -139,8 +132,11 @@ export const IdentifyPage: React.FC = () => {
     setPrediction(null);
     setErrorMsg(null);
     setSaveSuccessMsg(null);
+    setProgress(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
+
+  const hasHeatmap = Boolean(prediction?.attention_heatmap);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-10">
@@ -153,13 +149,11 @@ export const IdentifyPage: React.FC = () => {
           Avian Species Identification
         </h1>
         <p className="text-xs sm:text-sm text-slate-600 font-sans leading-relaxed">
-          Provide a clear photograph of a bird. EcoVision evaluates morphological features using a
-          deep learning vision model, exposes alternative possibilities, and visualizes model
-          attention via Grad-CAM.
+          Photograph a bird to identify it. EcoVision reports the five most likely matches with
+          calibrated confidence, and flags anything too ambiguous to name rather than guessing.
         </p>
       </div>
 
-      {/* Main Grid: Upload / Preview on Left, Analysis Result on Right */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left Column: Image Input & Controls */}
         <div className="lg:col-span-5 space-y-6">
@@ -177,23 +171,17 @@ export const IdentifyPage: React.FC = () => {
               )}
             </h3>
 
-            {/* Upload Area / Preview */}
             {previewUrl ? (
               <div className="relative rounded-2xl overflow-hidden aspect-square border border-slate-200 bg-black/5 shadow-inner">
-                <img
-                  src={previewUrl}
-                  alt="Specimen preview"
-                  className="w-full h-full object-cover"
-                />
+                <img src={previewUrl} alt="Specimen preview" className="w-full h-full object-cover" />
               </div>
             ) : (
               <div
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {
                   e.preventDefault();
-                  if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-                    handleFileChange(e.dataTransfer.files[0]);
-                  }
+                  const dropped = e.dataTransfer.files?.[0];
+                  if (dropped) handleFileChange(dropped);
                 }}
                 onClick={() => fileInputRef.current?.click()}
                 className="border-2 border-dashed border-nature-300 hover:border-nature-500 rounded-2xl aspect-square flex flex-col items-center justify-center p-6 text-center cursor-pointer bg-nature-50/50 hover:bg-nature-50 transition group"
@@ -203,20 +191,17 @@ export const IdentifyPage: React.FC = () => {
                   ref={fileInputRef}
                   accept="image/jpeg,image/png,image/webp"
                   onChange={(e) => {
-                    if (e.target.files && e.target.files[0]) {
-                      handleFileChange(e.target.files[0]);
-                    }
+                    const picked = e.target.files?.[0];
+                    if (picked) handleFileChange(picked);
                   }}
                   className="hidden"
                 />
                 <div className="w-14 h-14 rounded-2xl bg-white text-nature-700 flex items-center justify-center shadow-xs border border-nature-200 group-hover:scale-105 transition mb-3">
                   <UploadCloud className="w-7 h-7" />
                 </div>
-                <p className="text-sm font-semibold text-slate-800">
-                  Drop bird photograph here
-                </p>
-                <p className="text-xs text-slate-500 mt-1 max-w-[200px]">
-                  JPEG, PNG, or WebP up to 10MB
+                <p className="text-sm font-semibold text-slate-800">Drop bird photograph here</p>
+                <p className="text-xs text-slate-500 mt-1 max-w-[210px]">
+                  JPEG, PNG or WebP up to 10MB. Clear head and body work best.
                 </p>
                 <span className="mt-4 px-3 py-1.5 rounded-lg bg-nature-100 text-nature-800 text-xs font-semibold">
                   Browse Files
@@ -224,7 +209,6 @@ export const IdentifyPage: React.FC = () => {
               </div>
             )}
 
-            {/* Action Buttons */}
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
@@ -238,13 +222,13 @@ export const IdentifyPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleAnalyze}
-                disabled={!previewUrl || isLoading}
+                disabled={!selectedFile || isLoading}
                 className="py-3 px-4 rounded-xl bg-nature-800 hover:bg-nature-700 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-md transition disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {isLoading ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin text-nature-300" />
-                    <span>Analyzing...</span>
+                    <span>Analyzing…</span>
                   </>
                 ) : (
                   <>
@@ -254,40 +238,70 @@ export const IdentifyPage: React.FC = () => {
                 )}
               </button>
             </div>
+
+            {errorMsg && (
+              <button
+                type="button"
+                onClick={handleAnalyze}
+                disabled={!selectedFile || isLoading}
+                className="w-full py-2.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-xs font-semibold flex items-center justify-center gap-2 hover:bg-rose-100 transition disabled:opacity-50"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Retry identification</span>
+              </button>
+            )}
+          </div>
+
+          {/* Model provenance */}
+          <div className="bg-white/70 border border-nature-200 rounded-2xl p-4 flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-nature-100 text-nature-700 flex items-center justify-center shrink-0">
+              <Cpu className="w-4.5 h-4.5" />
+            </div>
+            <div className="space-y-1 text-xs">
+              <p className="font-semibold text-slate-800">{provenance.title}</p>
+              <p className="text-slate-500 leading-relaxed">{provenance.detail}</p>
+            </div>
           </div>
 
           {/* Quick Sample Specimen Selector */}
-          <div className="bg-parchment-100/80 border border-parchment-300 rounded-2xl p-4 space-y-3">
-            <span className="text-[11px] font-mono uppercase tracking-wider text-slate-500 font-semibold block">
-              Quick Test: Pre-verified Field Specimens
-            </span>
-            <div className="grid grid-cols-5 gap-2">
-              {SAMPLE_SPECIMENS.map((specimen) => (
-                <button
-                  key={specimen.name}
-                  onClick={() => handleSelectSample(specimen)}
-                  className="group relative rounded-xl overflow-hidden aspect-square border border-nature-200/80 hover:border-nature-600 transition focus:outline-none"
-                  title={specimen.name}
-                >
-                  <img
-                    src={specimen.url}
-                    alt={specimen.name}
-                    className="w-full h-full object-cover group-hover:scale-110 transition duration-300"
-                  />
-                  <div className="absolute inset-0 bg-black/20 group-hover:bg-transparent transition" />
-                </button>
-              ))}
+          {SAMPLE_SPECIMENS.length > 0 && (
+            <div className="bg-parchment-100/80 border border-parchment-300 rounded-2xl p-4 space-y-3">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-slate-500 font-semibold block">
+                Try a verified specimen
+              </span>
+              <div className="grid grid-cols-3 gap-2">
+                {SAMPLE_SPECIMENS.map((specimen) => (
+                  <button
+                    key={specimen.id}
+                    onClick={() => handleSelectSample(specimen.image_url as string, specimen.common_name)}
+                    className="group relative rounded-xl overflow-hidden aspect-square border border-nature-200/80 hover:border-nature-600 transition focus:outline-none"
+                    title={specimen.common_name}
+                  >
+                    <img
+                      src={specimen.image_url}
+                      alt={specimen.common_name}
+                      className="w-full h-full object-cover group-hover:scale-110 transition duration-300"
+                      loading="lazy"
+                    />
+                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-1.5 py-1">
+                      <span className="text-[10px] text-white font-medium leading-tight block truncate">
+                        {specimen.common_name}
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Right Column: Prediction Results or Prompt */}
-        <div className="lg:col-span-7">
+        <div className="lg:col-span-7" aria-live="polite">
           {errorMsg && (
             <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-3 mb-6">
               <ShieldAlert className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
               <div>
-                <strong className="block font-semibold">Inference Error</strong>
+                <strong className="block font-semibold">Identification failed</strong>
                 <span>{errorMsg}</span>
               </div>
             </div>
@@ -301,7 +315,6 @@ export const IdentifyPage: React.FC = () => {
           )}
 
           {isLoading ? (
-            /* Multi-step loading state */
             <div className="bg-white rounded-3xl border border-nature-200/80 p-10 shadow-sm flex flex-col items-center justify-center text-center space-y-6 min-h-[440px]">
               <div className="relative">
                 <div className="w-16 h-16 rounded-full border-4 border-nature-100 border-t-nature-700 animate-spin" />
@@ -309,30 +322,32 @@ export const IdentifyPage: React.FC = () => {
               </div>
               <div className="space-y-2 max-w-md">
                 <span className="text-xs font-mono uppercase tracking-wider text-nature-700 font-semibold">
-                  Executing PyTorch Vision Pipeline
+                  {progress?.phase === "download"
+                    ? "Fetching offline fallback model (one time)"
+                    : progress?.phase === "running"
+                      ? "Running EfficientNet-B2 offline fallback"
+                      : "Preparing analysis"}
                 </span>
-                <h3 className="font-serif font-bold text-lg text-slate-900 transition-all">
-                  {LOADING_STEPS[loadingStepIdx]}
+                <h3 className="font-serif font-bold text-lg text-slate-900">
+                  {progress?.detail ?? "Starting…"}
                 </h3>
-                <p className="text-xs text-slate-500 font-sans">
-                  Deep features are extracted from the final convolutional bottleneck layer.
-                </p>
-              </div>
-
-              {/* Progress Stepper Pills */}
-              <div className="flex gap-2">
-                {LOADING_STEPS.map((_, i) => (
+                <div className="w-full h-1.5 bg-nature-100 rounded-full overflow-hidden">
                   <div
-                    key={i}
-                    className={`h-1.5 rounded-full transition-all duration-300 ${
-                      i <= loadingStepIdx ? "w-8 bg-nature-700" : "w-3 bg-nature-100"
-                    }`}
+                    className="h-full bg-nature-700 rounded-full transition-all duration-300"
+                    style={{
+                      width: `${Math.round(
+                        Math.min(1, Math.max(0.04, progress?.fraction ?? 0.04)) * 100
+                      )}%`,
+                    }}
                   />
-                ))}
+                </div>
+                <p className="text-xs text-slate-500 font-sans">
+                  Identification is served by our API. The offline fallback model is cached after
+                  its first run.
+                </p>
               </div>
             </div>
           ) : prediction ? (
-            /* Complete Prediction Result */
             <div className="bg-white rounded-3xl border border-nature-200/80 p-6 sm:p-8 shadow-sm space-y-8">
               {/* Top Prediction Header */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-100">
@@ -344,16 +359,15 @@ export const IdentifyPage: React.FC = () => {
                       size="md"
                       isNonBird={prediction.is_non_bird}
                     />
-                    <span className="text-xs font-mono text-slate-400">
-                      {prediction.model_architecture.toUpperCase()}
-                    </span>
                   </div>
                   <h2 className="text-2xl sm:text-3xl font-serif font-bold text-slate-900">
                     {prediction.top_prediction.common_name}
                   </h2>
-                  <p className="text-sm italic text-slate-500 mt-0.5">
-                    {prediction.top_prediction.scientific_name}
-                  </p>
+                  {prediction.top_prediction.scientific_name && (
+                    <p className="text-sm italic text-slate-500 mt-0.5">
+                      {prediction.top_prediction.scientific_name}
+                    </p>
+                  )}
                 </div>
 
                 {prediction.is_non_bird ? (
@@ -361,10 +375,10 @@ export const IdentifyPage: React.FC = () => {
                     type="button"
                     disabled
                     className="px-5 py-3 rounded-2xl bg-slate-100 text-slate-400 border border-slate-200 font-semibold text-xs flex items-center justify-center gap-2 cursor-not-allowed shrink-0"
-                    title="Non-avian subjects cannot be saved to the field journal"
+                    title="Unidentified subjects cannot be saved to the field journal"
                   >
                     <ShieldAlert className="w-4 h-4 text-rose-500" />
-                    <span>Logging Disabled (Non-Bird)</span>
+                    <span>Logging Disabled</span>
                   </button>
                 ) : (
                   <button
@@ -378,119 +392,111 @@ export const IdentifyPage: React.FC = () => {
                 )}
               </div>
 
-              {/* Guidance Message Note */}
-              {prediction.is_non_bird ? (
-                <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-start gap-3">
+              {/* Guidance Message */}
+              <div
+                className={`p-4 rounded-2xl border text-xs flex items-start gap-3 ${
+                  prediction.is_non_bird
+                    ? "bg-rose-50 border-rose-200 text-rose-900"
+                    : "bg-parchment-100 border-parchment-300 text-slate-700"
+                }`}
+              >
+                {prediction.is_non_bird ? (
                   <ShieldAlert className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-                  <div className="space-y-1">
-                    <strong className="block font-semibold text-rose-950">Out-Of-Distribution Subject Filtered</strong>
-                    <span className="leading-relaxed block">{prediction.guidance_message}</span>
-                  </div>
-                </div>
-              ) : (
-                <div className="p-3.5 rounded-2xl bg-parchment-100 border border-parchment-300 text-xs text-slate-700 flex items-start gap-2.5">
+                ) : (
                   <Info className="w-4 h-4 text-nature-700 shrink-0 mt-0.5" />
-                  <span className="leading-relaxed">{prediction.guidance_message}</span>
+                )}
+                <div className="space-y-1">
+                  {prediction.is_non_bird && (
+                    <strong className="block font-semibold">
+                      {prediction.top_prediction.species_id === "non-bird"
+                        ? "Not logged as a species"
+                        : "Ambiguous match"}
+                    </strong>
+                  )}
+                  <span className="leading-relaxed block">{prediction.guidance_message}</span>
                 </div>
-              )}
+              </div>
 
-              {/* Non-Bird notice vs Avian Diagnostics (Grad-CAM & Candidates) */}
-              {prediction.is_non_bird ? (
-                <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200 text-center space-y-3">
-                  <div className="w-12 h-12 rounded-full bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto">
-                    <ShieldAlert className="w-6 h-6" />
-                  </div>
-                  <div className="space-y-1 max-w-md mx-auto">
-                    <h4 className="font-serif font-bold text-base text-slate-900">
-                      {prediction.top_prediction.common_name === "No Bird Detected"
-                        ? "Non-Avian Subject Filter Active"
-                        : "Strict Identification Gate Active"}
-                    </h4>
-                    <p className="text-xs text-slate-600 leading-relaxed">
-                      EcoVision automatically rejects non-avian objects, out-of-catalog birds, and ambiguous matches so only exact species identifications are logged to the field journal.
-                    </p>
-                    <p className="text-xs text-slate-500 font-mono pt-1">
-                      Tip: Capture a wild bird clearly in good lighting, showing head, bill, or wings.
-                    </p>
-                  </div>
-                </div>
-              ) : (
+              {!prediction.is_non_bird && (
                 <>
-                  {/* Grad-CAM Heatmap Viewer */}
+                  {/* Attention overlay from the local analysis path, or plain photograph */}
                   {previewUrl && (
                     <div className="space-y-2">
-                      <h4 className="text-xs font-mono uppercase tracking-wider text-slate-400 font-semibold">
-                        Explainability & AI Visual Focus
-                      </h4>
-                      <GradCamViewer
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-xs font-mono uppercase tracking-wider text-slate-400 font-semibold">
+                          {hasHeatmap ? "Explainability & AI Visual Focus" : "Specimen Photograph"}
+                        </h4>
+                        {!hasHeatmap && (
+                          <span className="text-[11px] text-slate-400 font-mono">
+                            attention map needs the analysis server
+                          </span>
+                        )}
+                      </div>
+                      <AttentionMapViewer
                         originalImage={previewUrl}
-                        gradcamImage={prediction.gradcam_heatmap}
+                        attentionImage={prediction.attention_heatmap}
                         speciesName={prediction.top_prediction.common_name}
                       />
                     </div>
                   )}
 
-                  {/* Top 3 Alternative Predictions */}
+                  {/* Top-5 Candidates */}
                   <div className="space-y-3 pt-2">
                     <h4 className="text-xs font-mono uppercase tracking-wider text-slate-400 font-semibold">
-                      Candidate Probability Distribution (Top-3)
+                      Candidate distribution (top {rankedCandidates.length})
                     </h4>
                     <div className="space-y-2">
-                      {/* Top 1 Bar */}
-                      <div className="bg-nature-50 border border-nature-200 rounded-xl p-3">
-                        <div className="flex justify-between items-center text-xs mb-1.5">
-                          <span className="font-semibold text-nature-950">
-                            1. {prediction.top_prediction.common_name}{" "}
-                            <span className="italic text-slate-500 font-normal">
-                              ({prediction.top_prediction.scientific_name})
-                            </span>
-                          </span>
-                          <span className="font-mono font-bold text-nature-900">
-                            {prediction.top_prediction.confidence_percentage}%
-                          </span>
-                        </div>
-                        <div className="w-full bg-nature-200/80 rounded-full h-2 overflow-hidden">
+                      {rankedCandidates.map((candidate, index) => {
+                        const isTop = index === 0;
+                        return (
                           <div
-                            className="bg-nature-700 h-full rounded-full transition-all duration-500"
-                            style={{
-                              width: `${prediction.top_prediction.confidence_percentage}%`,
-                            }}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Alternatives */}
-                      {prediction.alternative_predictions.map((alt, i) => (
-                        <div
-                          key={alt.species_id}
-                          className="bg-slate-50 border border-slate-200 rounded-xl p-3"
-                        >
-                          <div className="flex justify-between items-center text-xs mb-1.5">
-                            <span className="text-slate-700">
-                              {i + 2}. {alt.common_name}{" "}
-                              <span className="italic text-slate-400 font-normal">
-                                ({alt.scientific_name})
+                            key={`${candidate.species_id}-${index}`}
+                            className={`rounded-xl p-3 border ${
+                              isTop
+                                ? "bg-nature-50 border-nature-200"
+                                : "bg-slate-50 border-slate-200"
+                            }`}
+                          >
+                            <div className="flex justify-between items-center gap-3 text-xs mb-1.5">
+                              <span
+                                className={
+                                  isTop ? "font-semibold text-nature-950" : "text-slate-700"
+                                }
+                              >
+                                {index + 1}. {candidate.common_name}
+                                {candidate.scientific_name && (
+                                  <span className="italic text-slate-500 font-normal">
+                                    {" "}
+                                    ({candidate.scientific_name})
+                                  </span>
+                                )}
                               </span>
-                            </span>
-                            <span className="font-mono text-slate-600">
-                              {alt.confidence_percentage}%
-                            </span>
+                              <span
+                                className={`font-mono shrink-0 ${
+                                  isTop ? "font-bold text-nature-900" : "text-slate-600"
+                                }`}
+                              >
+                                {candidate.confidence_percentage}%
+                              </span>
+                            </div>
+                            <div className="w-full bg-slate-200/70 rounded-full h-1.5 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all duration-500 ${
+                                  isTop ? "bg-nature-700" : "bg-slate-400"
+                                }`}
+                                style={{ width: `${Math.max(1, candidate.confidence_percentage)}%` }}
+                              />
+                            </div>
                           </div>
-                          <div className="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
-                            <div
-                              className="bg-slate-400 h-full rounded-full transition-all duration-500"
-                              style={{ width: `${alt.confidence_percentage}%` }}
-                            />
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 </>
               )}
 
-              {/* Species Ecological Monograph Preview */}
-              {prediction.species_details && (
+              {/* Curated monograph */}
+              {prediction.species_details ? (
                 <div className="pt-4 border-t border-slate-100 space-y-4">
                   <h4 className="text-xs font-mono uppercase tracking-wider text-slate-400 font-semibold">
                     Natural History & Ecological Role
@@ -512,9 +518,7 @@ export const IdentifyPage: React.FC = () => {
                     </div>
                     <div className="p-3 bg-nature-50/60 rounded-xl border border-nature-100">
                       <span className="text-slate-500 block mb-0.5 font-medium">Dietary Niche</span>
-                      <span className="text-slate-800">
-                        {prediction.species_details.diet}
-                      </span>
+                      <span className="text-slate-800">{prediction.species_details.diet}</span>
                     </div>
                     <div className="p-3 bg-nature-50/60 rounded-xl border border-nature-100">
                       <span className="text-slate-500 block mb-0.5 font-medium">
@@ -525,31 +529,38 @@ export const IdentifyPage: React.FC = () => {
                       </span>
                     </div>
                   </div>
-
                   <p className="text-xs text-slate-600 leading-relaxed italic">
-                    "{prediction.species_details.description}"
+                    “{prediction.species_details.description}”
                   </p>
                 </div>
+              ) : (
+                !prediction.is_non_bird && (
+                  <div className="pt-4 border-t border-slate-100 text-xs text-slate-500 flex items-start gap-2">
+                    <Info className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                    <span className="leading-relaxed">
+                      This species is not yet in the curated monograph library, so ecological detail
+                      is unavailable for it.
+                    </span>
+                  </div>
+                )
               )}
 
-              {/* Responsible AI Disclaimer Footer */}
               <div className="pt-4 border-t border-slate-100 text-[11px] text-slate-400 leading-relaxed font-sans">
                 <strong>Responsible AI Notice:</strong> {prediction.disclaimer}
               </div>
             </div>
           ) : (
-            /* Empty State */
             <div className="bg-white rounded-3xl border border-nature-200/80 p-10 shadow-sm flex flex-col items-center justify-center text-center space-y-4 min-h-[440px]">
               <div className="w-16 h-16 rounded-2xl bg-nature-50 border border-nature-200 flex items-center justify-center text-nature-600 shadow-xs">
                 <HelpCircle className="w-8 h-8" />
               </div>
               <div className="space-y-1 max-w-sm">
                 <h3 className="font-serif font-bold text-lg text-slate-800">
-                  Ready for Identification
+                  Ready for identification
                 </h3>
                 <p className="text-xs text-slate-500 leading-relaxed font-sans">
-                  Upload an image or pick one of the sample specimens on the left to begin
-                  morphological analysis with ResNet-50.
+                  Upload a photograph or pick a sample specimen for identification. Results show the
+                  top candidates with confidence, not a single guess.
                 </p>
               </div>
             </div>
@@ -557,7 +568,6 @@ export const IdentifyPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Modals */}
       <CameraModal
         isOpen={isCameraOpen}
         onClose={() => setIsCameraOpen(false)}
@@ -573,7 +583,7 @@ export const IdentifyPage: React.FC = () => {
           uploadedImageUrl={previewUrl || undefined}
           onSaved={() => {
             setSaveSuccessMsg(
-              `Observation of ${prediction.top_prediction.common_name} successfully recorded to your field journal!`
+              `Observation of ${prediction.top_prediction.common_name} recorded to your field journal.`
             );
           }}
         />

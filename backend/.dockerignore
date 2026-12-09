@@ -1,0 +1,21 @@
+# Keep the build context small and never ship secrets or test artifacts.
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+
+.pytest_cache/
+**/.pytest_cache/
+
+tests/
+**/tests/
+conftest.py
+
+.venv/
+venv/
+env/
+
+.env
+.env.*
+**/.env
+**/.env.*

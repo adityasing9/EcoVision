@@ -115,7 +115,7 @@ export const LandingPage: React.FC = () => {
                   <div className="flex items-center justify-between text-xs font-mono text-nature-800 mb-1">
                     <span className="flex items-center gap-1 font-semibold">
                       <Sparkles className="w-3.5 h-3.5 text-nature-600" />
-                      ResNet-50 Inference
+                      OpenAI Vision Inference
                     </span>
                     <span className="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-bold">
                       94.6% Confidence
@@ -128,7 +128,7 @@ export const LandingPage: React.FC = () => {
 
                   <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-600 font-sans">
                     <span>Habitat: Forest Edge / Cultivated</span>
-                    <span className="font-mono text-nature-700 font-medium">Grad-CAM Active</span>
+                    <span className="font-mono text-nature-700 font-medium">Server-Side Vision</span>
                   </div>
                 </div>
               </div>
@@ -167,14 +167,14 @@ export const LandingPage: React.FC = () => {
             },
             {
               step: "02",
-              title: "PyTorch Inference",
-              desc: "Pretrained ResNet-50 evaluates visual features, returning top-3 species probabilities.",
+              title: "AI Inference",
+              desc: "An OpenAI vision model reads plumage and shape and ranks up to five species with calibrated confidence. EfficientNet-B2 is the offline browser fallback.",
               icon: Layers,
             },
             {
               step: "03",
               title: "Scientific Enrichment",
-              desc: "View IUCN threat status, ecological roles, diet, foraging habits, and Grad-CAM attention.",
+              desc: "View IUCN threat status, ecological roles, diet, foraging habits, and taxonomic context.",
               icon: Feather,
             },
             {
@@ -238,7 +238,7 @@ export const LandingPage: React.FC = () => {
                 </div>
                 <div className="flex items-start gap-2.5">
                   <CheckCircle2 className="w-4 h-4 text-nature-400 shrink-0 mt-0.5" />
-                  <span>Grad-CAM visual attention explainability</span>
+                  <span>Attention heatmaps from the EfficientNet analysis path</span>
                 </div>
                 <div className="flex items-start gap-2.5">
                   <CheckCircle2 className="w-4 h-4 text-nature-400 shrink-0 mt-0.5" />

@@ -2,8 +2,7 @@
 Health and System Diagnostics Endpoint.
 """
 
-from fastapi import APIRouter
-import torch
+from fastapi import APIRouter, Response, status
 from app.core.config import settings
 from app.db.supabase import get_supabase_client
 from app.ml.classifier import classifier_service
@@ -12,7 +11,7 @@ router = APIRouter()
 
 
 @router.get("/health", tags=["System"])
-def health_check():
+def health_check(response: Response):
     # Check database connectivity
     db_connected = False
     try:
@@ -22,8 +21,13 @@ def health_check():
     except Exception:
         db_connected = False
 
+    model_loaded = classifier_service.ready
+    if not model_loaded:
+        # A load balancer must not keep an instance that cannot run inference in rotation.
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+
     return {
-        "status": "healthy",
+        "status": "healthy" if model_loaded else "degraded",
         "service": settings.PROJECT_NAME,
         "version": settings.VERSION,
         "environment": settings.ENVIRONMENT,
@@ -33,9 +37,12 @@ def health_check():
         },
         "ml_system": {
             "architecture": settings.MODEL_ARCHITECTURE,
-            "device": str(classifier_service.device),
-            "model_loaded": classifier_service.model is not None,
-            "torch_version": torch.__version__,
+            "model_id": settings.OPENAI_MODEL
+            if classifier_service.provider == "openai"
+            else settings.MODEL_ID,
+            "runtime": classifier_service.provider,
+            "device": "cpu",
+            "model_loaded": model_loaded,
             "classes_supported": classifier_service.num_classes,
         },
         "thresholds": {

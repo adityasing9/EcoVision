@@ -38,13 +38,22 @@ class Settings(BaseSettings):
     STORAGE_BUCKET_NAME: str = "bird-observations"
 
     # ML Inference Settings
-    MODEL_ARCHITECTURE: str = "resnet50"
-    MODEL_WEIGHTS_PATH: str = ""
+    # Provider "openai" calls the OpenAI vision model; "onnx" runs the local
+    # EfficientNet-B2 graph. The key is server-side only and never leaves the API.
+    MODEL_PROVIDER: str = "openai"
+    OPENAI_API_KEY: str = ""
+    OPENAI_MODEL: str = "gpt-6-luna"
+    # Checkpoint used by the local "onnx" provider (525 species, 96.8% val. accuracy)
+    MODEL_ID: str = "chriamue/bird-species-classifier"
+    MODEL_ONNX_PATH: str = ""  # optional local model.onnx override (defaults to the Hub)
+    MODEL_ARCHITECTURE: str = "efficientnet_b2"
+    TOP_K_PREDICTIONS: int = 5
     CONFIDENCE_HIGH_THRESHOLD: float = 0.80
     CONFIDENCE_MEDIUM_THRESHOLD: float = 0.50
     STRICT_IDENTIFICATION: bool = True
     CONFIDENCE_STRICT_THRESHOLD: float = 0.70
     CONFIDENCE_MARGIN_THRESHOLD: float = 0.15
+    CONFIDENCE_NON_BIRD_THRESHOLD: float = 0.25
     ENABLE_TTA: bool = True
     MAX_UPLOAD_SIZE_MB: int = 10
 
