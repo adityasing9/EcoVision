@@ -562,19 +562,16 @@ export async function runClientInference(
         (!hasTop5Bird && maxBirdProb < 0.04);
 
       // Detect high-confidence birds that are explicitly outside our 20-species catalog
+      // (excludes terms used in IMAGENET_NEURAL_MAPPINGS like hummingbird, indigo bunting, macaw, pelican, etc.)
       const NON_CATALOG_BIRD_TERMS = [
-        "flamingo", "king penguin", "penguin", "macaw", "cockatoo", "lorikeet",
+        "flamingo", "king penguin", "penguin", "cockatoo", "lorikeet",
         "african grey", "ostrich", "emu", "kiwi", "mallard", "drake", "goose",
-        "black swan", "swan", "albatross", "puffin", "hummingbird", "cardinal",
-        "goldfinch", "indigo bunting", "junco", "chickadee", "quail", "partridge",
-        "ptarmigan", "prairie chicken", "ruffed grouse", "pelican",
+        "black swan", "swan", "albatross", "puffin", "cardinal",
       ];
-      // Note: pelican is in catalog ("spot-billed-pelican"), so exclude it from non-catalog
-      const strictNonCatalogTerms = NON_CATALOG_BIRD_TERMS.filter((t) => t !== "pelican");
       let nonCatalogProb = 0;
       for (const pred of allPreds) {
         const lbl = pred.className.toLowerCase();
-        if (strictNonCatalogTerms.some((term) => lbl.includes(term))) {
+        if (NON_CATALOG_BIRD_TERMS.some((term) => lbl.includes(term))) {
           nonCatalogProb += pred.probability;
         }
       }
@@ -763,12 +760,16 @@ export async function runClientInference(
     speciesScores["eurasian-spoonbill"] = (speciesScores["eurasian-spoonbill"] || 0) + 5.2;
   }
 
-  // White-throated Kingfisher vs Indian Roller:
+  // White-throated Kingfisher vs Indian Roller vs Purple Sunbird:
+  const isSunbirdNeural = allPreds.some(
+    (p) => /indigo bunting|sunbird|hummingbird|honeyeater/.test(p.className.toLowerCase()) && p.probability >= 0.03
+  );
   const isCoraciiform = /bee eater|jacamar|kingfisher|jay|coucal|ruddy turnstone/.test(neuralSummary);
   if (
     isCoraciiform ||
     (hasAvianEvidence &&
       !isPeafowlNeural &&
+      !isSunbirdNeural &&
       colorSignature.electricBlue >= 0.04 &&
       colorSignature.pureWhite < 0.10 &&
       !/spoonbill|stork|crane|heron|pelican/.test(neuralSummary))
@@ -783,9 +784,10 @@ export async function runClientInference(
       allPreds.some((p) => /bee eater|jay/.test(p.className.toLowerCase()) && p.probability >= 0.05) ||
       (hasAvianEvidence &&
         !isPeafowlNeural &&
+        !isSunbirdNeural &&
         colorSignature.electricBlue >= 0.02 &&
         colorSignature.chestnutBrown < 0.01 &&
-        !allPreds.some((p) => /indigo bunting|sunbird/.test(p.className.toLowerCase()) && p.probability >= 0.08))
+        (colorSignature.buffTan >= 0.02 || colorSignature.deepBlack < 0.12))
     ) {
       speciesScores["indian-roller"] = (speciesScores["indian-roller"] || 0) + 5.0;
     }
@@ -803,16 +805,18 @@ export async function runClientInference(
     }
   }
 
-  // Purple Sunbird:
+  // Purple Sunbird (iridescent dark blue-purple plumage + dark underparts or sunbird/hummingbird/bunting neural match):
   if (
     hasAvianEvidence &&
     !isPeafowlNeural &&
     !/spoonbill|stork|crane|heron|pelican|vulture|kite|eagle/.test(neuralSummary) &&
-    colorSignature.electricBlue >= 0.02 &&
-    colorSignature.chestnutBrown < 0.005 &&
-    colorSignature.pureWhite < 0.35
+    (isSunbirdNeural ||
+      (colorSignature.electricBlue >= 0.02 &&
+        colorSignature.deepBlack >= 0.10 &&
+        colorSignature.chestnutBrown < 0.008 &&
+        colorSignature.pureWhite < 0.35))
   ) {
-    speciesScores["purple-sunbird"] = (speciesScores["purple-sunbird"] || 0) + 5.0;
+    speciesScores["purple-sunbird"] = (speciesScores["purple-sunbird"] || 0) + (isSunbirdNeural ? 5.8 : 5.2);
   }
 
   // Black-crowned Night Heron:
