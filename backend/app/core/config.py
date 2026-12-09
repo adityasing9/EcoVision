@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     MODEL_WEIGHTS_PATH: str = ""
     CONFIDENCE_HIGH_THRESHOLD: float = 0.80
     CONFIDENCE_MEDIUM_THRESHOLD: float = 0.50
+    STRICT_IDENTIFICATION: bool = True
+    CONFIDENCE_STRICT_THRESHOLD: float = 0.70
+    CONFIDENCE_MARGIN_THRESHOLD: float = 0.15
+    ENABLE_TTA: bool = True
     MAX_UPLOAD_SIZE_MB: int = 10
 
     model_config = SettingsConfigDict(

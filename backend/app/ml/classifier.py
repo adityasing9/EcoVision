@@ -7,7 +7,7 @@ Top-3 ranking, threshold-based uncertainty handling, and Grad-CAM explainability
 import io
 import logging
 from typing import Tuple, List, Optional
-from PIL import Image
+from PIL import Image, ImageOps
 import torch
 import torch.nn.functional as F
 from torchvision import transforms
@@ -71,13 +71,27 @@ class BirdClassifierService:
         except Exception as e:
             raise ValueError(f"Invalid image file or format: {e}")
 
-        # Preprocess for model
+        # Preprocess for model (with optional Test-Time Augmentation for higher accuracy)
         input_tensor = self.preprocess(pil_image).unsqueeze(0).to(self.device)
-
-        # Forward pass
-        with torch.no_grad():
-            logits = self.model(input_tensor)
-            probabilities = F.softmax(logits, dim=1).squeeze(0)
+        if settings.ENABLE_TTA:
+            w, h = pil_image.size
+            crop_margin_w, crop_margin_h = int(w * 0.08), int(h * 0.08)
+            tight_crop = pil_image.crop((crop_margin_w, crop_margin_h, max(crop_margin_w + 1, w - crop_margin_w), max(crop_margin_h + 1, h - crop_margin_h)))
+            tta_batch = torch.cat(
+                [
+                    input_tensor,
+                    self.preprocess(ImageOps.mirror(pil_image)).unsqueeze(0).to(self.device),
+                    self.preprocess(tight_crop).unsqueeze(0).to(self.device),
+                ],
+                dim=0,
+            )
+            with torch.no_grad():
+                logits = self.model(tta_batch)
+                probabilities = F.softmax(logits, dim=1).mean(dim=0)
+        else:
+            with torch.no_grad():
+                logits = self.model(input_tensor)
+                probabilities = F.softmax(logits, dim=1).squeeze(0)
 
         # Top 3 predictions
         top_k = min(3, self.num_classes)
@@ -100,20 +114,28 @@ class BirdClassifierService:
 
         top_pred = top_candidates[0]
         alt_preds = top_candidates[1:]
+        second_conf = alt_preds[0].confidence if alt_preds else 0.0
+        margin = top_pred.confidence - second_conf
 
-        # Confidence categorization
+        # Confidence categorization & strict "exact species or nothing" gate
         high_th = settings.CONFIDENCE_HIGH_THRESHOLD
         med_th = settings.CONFIDENCE_MEDIUM_THRESHOLD
+        strict_th = settings.CONFIDENCE_STRICT_THRESHOLD
+        margin_th = settings.CONFIDENCE_MARGIN_THRESHOLD
 
         is_non_bird = False
-        if top_pred.confidence >= high_th:
+        rejected_by_strict = settings.STRICT_IDENTIFICATION and (
+            top_pred.confidence < strict_th or margin < margin_th
+        )
+
+        if not rejected_by_strict and top_pred.confidence >= high_th:
             confidence_level = ConfidenceLevel.HIGH
             is_uncertain = False
             guidance = (
                 f"Model exhibits strong visual correspondence with {top_pred.common_name} "
                 f"({top_pred.confidence_percentage}%). Verification against regional habitat and season is recommended."
             )
-        elif top_pred.confidence >= med_th:
+        elif not rejected_by_strict and top_pred.confidence >= med_th:
             confidence_level = ConfidenceLevel.MEDIUM
             is_uncertain = False
             guidance = (
@@ -123,16 +145,28 @@ class BirdClassifierService:
         else:
             confidence_level = ConfidenceLevel.LOW
             is_uncertain = True
-            if top_pred.confidence < 0.20:
+            if top_pred.confidence < 0.25 or rejected_by_strict:
                 is_non_bird = True
-                guidance = (
-                    "No bird detected or subject is highly uncertain. The image appears to contain everyday objects, "
-                    "food, or non-avian scenery. Please photograph a wild bird clearly in frame."
-                )
+                if top_pred.confidence < 0.25:
+                    guidance = (
+                        "No bird detected or subject is highly uncertain. The image appears to contain everyday objects, "
+                        "food, or non-avian scenery. Please photograph a wild bird clearly in frame."
+                    )
+                    common_label = "No Bird Detected"
+                    sci_label = "Non-avian subject / Out-of-Distribution"
+                else:
+                    guidance = (
+                        f"No exact species match (top candidate {top_pred.common_name} at {top_pred.confidence_percentage}% "
+                        f"with {round(margin * 100, 1)}% margin). To prevent misidentification, EcoVision rejects ambiguous "
+                        "or out-of-catalog birds. Capture a clearer close-up of head, bill, and plumage."
+                    )
+                    common_label = "No Exact Species Match"
+                    sci_label = "Unidentified / Out-of-Catalog or Ambiguous"
+
                 top_pred = PredictionCandidate(
                     species_id="non-bird",
-                    common_name="No Bird Detected",
-                    scientific_name="Non-avian subject / Out-of-Distribution",
+                    common_name=common_label,
+                    scientific_name=sci_label,
                     confidence=round(top_pred.confidence, 4),
                     confidence_percentage=round(top_pred.confidence * 100.0, 1),
                 )

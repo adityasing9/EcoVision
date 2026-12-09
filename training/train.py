@@ -4,10 +4,12 @@ Trains a ResNet-50 bird classifier with early stopping,
 learning rate scheduling, and best-model checkpointing.
 """
 
+import argparse
 import os
 import sys
 from pathlib import Path
 import logging
+from typing import Optional
 import torch
 import torch.nn as nn
 import torch.optim as optim
@@ -27,15 +29,17 @@ logger = logging.getLogger("ecovision.training")
 
 
 def train_model(
-    epochs: int = 5,
+    epochs: int = 15,
     batch_size: int = 16,
     lr: float = 1e-4,
     save_path: str = "backend/app/ml/weights/best_bird_model.pth",
+    data_dir: Optional[str] = None,
 ):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     logger.info(f"Initiating training run on device '{device}'...")
 
-    num_classes = len(SPECIES_CATALOG)
+    species_keys = list(SPECIES_CATALOG.keys())
+    num_classes = len(species_keys)
     train_loader, val_loader, test_loader = create_dataloaders(
         train_ratio=0.70,
         val_ratio=0.20,
@@ -43,10 +47,12 @@ def train_model(
         batch_size=batch_size,
         num_samples_per_class=10,
         num_classes=num_classes,
+        data_dir=data_dir,
+        species_keys=species_keys,
     )
 
     model = ResNet50BirdClassifier(num_classes=num_classes, pretrained=True).to(device)
-    criterion = nn.CrossEntropyLoss()
+    criterion = nn.CrossEntropyLoss(label_smoothing=0.1)
     optimizer = optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-3)
     scheduler = CosineAnnealingLR(optimizer, T_max=epochs)
 
@@ -123,4 +129,21 @@ def train_model(
 
 
 if __name__ == "__main__":
-    train_model(epochs=2, batch_size=16)
+    parser = argparse.ArgumentParser(description="Train EcoVision bird species classifier.")
+    parser.add_argument("--data-dir", default=None, help="Path to real image folders (e.g. training/data).")
+    parser.add_argument("--epochs", type=int, default=15, help="Number of training epochs.")
+    parser.add_argument("--batch-size", type=int, default=16, help="Mini-batch size.")
+    parser.add_argument("--lr", type=float, default=1e-4, help="Initial learning rate.")
+    parser.add_argument(
+        "--save-path",
+        default="backend/app/ml/weights/best_bird_model.pth",
+        help="Output checkpoint path.",
+    )
+    args = parser.parse_args()
+    train_model(
+        epochs=args.epochs,
+        batch_size=args.batch_size,
+        lr=args.lr,
+        save_path=args.save_path,
+        data_dir=args.data_dir,
+    )

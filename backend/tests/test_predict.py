@@ -24,7 +24,6 @@ def test_predict_endpoint_with_valid_image():
 
     assert "top_prediction" in data
     assert "alternative_predictions" in data
-    assert len(data["alternative_predictions"]) == 2  # Top 3 total: 1 top + 2 alternatives
     assert "confidence_level" in data
     assert data["confidence_level"] in [
         "Likely identified",
@@ -32,9 +31,12 @@ def test_predict_endpoint_with_valid_image():
         "Identification uncertain",
     ]
     assert "disclaimer" in data
-    assert "gradcam_heatmap" in data
-    assert data["gradcam_heatmap"] is not None
-    assert data["gradcam_heatmap"].startswith("data:image/png;base64,")
+    # A blank solid-color synthetic image should be rejected under strict OOD/uncertainty gating
+    assert data["is_non_bird"] is True
+    assert data["is_uncertain"] is True
+    assert data["top_prediction"]["species_id"] == "non-bird"
+    assert data["alternative_predictions"] == []
+    assert data["gradcam_heatmap"] is None
 
 
 def test_predict_invalid_file_type():

@@ -402,10 +402,12 @@ export const IdentifyPage: React.FC = () => {
                   </div>
                   <div className="space-y-1 max-w-md mx-auto">
                     <h4 className="font-serif font-bold text-base text-slate-900">
-                      Non-Avian Subject Filter Active
+                      {prediction.top_prediction.common_name === "No Bird Detected"
+                        ? "Non-Avian Subject Filter Active"
+                        : "Strict Identification Gate Active"}
                     </h4>
                     <p className="text-xs text-slate-600 leading-relaxed">
-                      EcoVision automatically rejects everyday household objects, food items, tableware, and non-avian background scenes to protect field journal data integrity.
+                      EcoVision automatically rejects non-avian objects, out-of-catalog birds, and ambiguous matches so only exact species identifications are logged to the field journal.
                     </p>
                     <p className="text-xs text-slate-500 font-mono pt-1">
                       Tip: Capture a wild bird clearly in good lighting, showing head, bill, or wings.

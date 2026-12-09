@@ -556,10 +556,29 @@ export async function runClientInference(
         }
       }
 
-      // Out-Of-Distribution (OOD) / Non-Bird / Junk filter check
+      // Out-Of-Distribution (OOD) / Non-Bird / Non-Catalog Bird filter check
       const isOODNonBird =
-        (totalBirdProb < 0.035 && maxBirdProb < 0.0035) ||
-        (!hasTop5Bird && maxBirdProb < 0.012);
+        (totalBirdProb < 0.12 && maxBirdProb < 0.05) ||
+        (!hasTop5Bird && maxBirdProb < 0.04);
+
+      // Detect high-confidence birds that are explicitly outside our 20-species catalog
+      const NON_CATALOG_BIRD_TERMS = [
+        "flamingo", "king penguin", "penguin", "macaw", "cockatoo", "lorikeet",
+        "african grey", "ostrich", "emu", "kiwi", "mallard", "drake", "goose",
+        "black swan", "swan", "albatross", "puffin", "hummingbird", "cardinal",
+        "goldfinch", "indigo bunting", "junco", "chickadee", "quail", "partridge",
+        "ptarmigan", "prairie chicken", "ruffed grouse", "pelican",
+      ];
+      // Note: pelican is in catalog ("spot-billed-pelican"), so exclude it from non-catalog
+      const strictNonCatalogTerms = NON_CATALOG_BIRD_TERMS.filter((t) => t !== "pelican");
+      let nonCatalogProb = 0;
+      for (const pred of allPreds) {
+        const lbl = pred.className.toLowerCase();
+        if (strictNonCatalogTerms.some((term) => lbl.includes(term))) {
+          nonCatalogProb += pred.probability;
+        }
+      }
+      const maxCatalogNeuralScore = Math.max(0, ...Object.values(speciesScores));
 
       if (isOODNonBird) {
         return {
@@ -572,7 +591,7 @@ export async function runClientInference(
           },
           alternative_predictions: [],
           confidence_level: "Identification uncertain",
-          threshold_applied: 0.6,
+          threshold_applied: 0.75,
           is_uncertain: true,
           is_non_bird: true,
           guidance_message:
@@ -582,6 +601,30 @@ export async function runClientInference(
           model_architecture: "MobileNetV2 Out-of-Distribution (OOD) Filter",
           disclaimer:
             "EcoVision AI filters out non-avian images to preserve journal integrity. Sighting logs can only be created for verified bird observations.",
+        };
+      }
+
+      if (nonCatalogProb >= 0.35 && maxCatalogNeuralScore < 0.25) {
+        return {
+          top_prediction: {
+            species_id: "non-bird",
+            common_name: "Species Not in Catalog",
+            scientific_name: "Out-of-Catalog Avian Species",
+            confidence: 0.15,
+            confidence_percentage: 15.0,
+          },
+          alternative_predictions: [],
+          confidence_level: "Identification uncertain",
+          threshold_applied: 0.75,
+          is_uncertain: true,
+          is_non_bird: true,
+          guidance_message:
+            "A bird was detected, but it does not match any of the 20 supported EcoVision catalog species with sufficient certainty. EcoVision rejects out-of-catalog birds rather than guessing.",
+          species_details: undefined,
+          gradcam_heatmap: undefined,
+          model_architecture: "MobileNetV2 Strict Catalog Gate",
+          disclaimer:
+            "EcoVision AI only logs exact matches to its supported species catalog to prevent misidentification.",
         };
       }
     }
@@ -826,25 +869,34 @@ export async function runClientInference(
     speciesScores["oriental-magpie-robin"] = (speciesScores["oriental-magpie-robin"] || 0) + 4.0;
   }
 
-  // 5. Filename explicit keyword hints (for files with standard descriptive names)
+  // 5. Filename explicit keyword hints (light tie-breaker only, cannot pass strict threshold alone)
   for (const [spId, keywords] of Object.entries(SPECIES_KEYWORDS)) {
     for (const kw of keywords) {
       if (fileNameLower.includes(kw)) {
-        speciesScores[spId] = (speciesScores[spId] || 0) + 2.5;
+        speciesScores[spId] = (speciesScores[spId] || 0) + 1.0;
         break;
       }
     }
   }
 
-  // 6. Baseline spatial embedding similarity fallback
+  // 6. Baseline spatial cosine similarity fallback
   if (inspection.featureVector.length > 0) {
+    let normA = 0;
+    for (let i = 0; i < inspection.featureVector.length; i++) {
+      normA += inspection.featureVector[i] * inspection.featureVector[i];
+    }
+    normA = Math.sqrt(normA) || 1;
+
     for (const [spId, refVec] of Object.entries(SPECIES_EMBEDDINGS)) {
       let dot = 0;
+      let normB = 0;
       const len = Math.min(inspection.featureVector.length, refVec.length);
       for (let i = 0; i < len; i++) {
         dot += inspection.featureVector[i] * refVec[i];
+        normB += refVec[i] * refVec[i];
       }
-      speciesScores[spId] = (speciesScores[spId] || 0) + Math.max(0, dot) * 0.35;
+      const cosine = dot / (normA * (Math.sqrt(normB) || 1));
+      speciesScores[spId] = (speciesScores[spId] || 0) + Math.max(0, cosine) * 0.45;
     }
   }
 
@@ -854,35 +906,42 @@ export async function runClientInference(
     .sort((a, b) => b.score - a.score);
 
   const top = ranked[0];
+  const second = ranked[1] || { score: 0 };
+  const margin = top ? top.score - second.score : 0;
 
-  // If no species achieved a valid detection threshold (< 1.0), classify as Non-Bird
-  if (!top || top.score < 1.0) {
+  // Strict "exact species or nothing" gate: require both strong absolute evidence and clear margin over #2
+  const MIN_EXACT_SCORE = 2.8;
+  const MIN_EXACT_MARGIN = 1.1;
+
+  if (!top || top.score < MIN_EXACT_SCORE || margin < MIN_EXACT_MARGIN) {
+    const isWeak = !top || top.score < 1.2;
     return {
       top_prediction: {
         species_id: "non-bird",
-        common_name: "No Bird Detected",
-        scientific_name: "Non-avian subject / Out-of-Distribution",
-        confidence: 0.08,
-        confidence_percentage: 8.0,
+        common_name: isWeak ? "No Bird Detected" : "No Exact Species Match",
+        scientific_name: isWeak
+          ? "Non-avian subject / Out-of-Distribution"
+          : "Ambiguous or Out-of-Catalog Bird",
+        confidence: isWeak ? 0.08 : 0.25,
+        confidence_percentage: isWeak ? 8.0 : 25.0,
       },
       alternative_predictions: [],
       confidence_level: "Identification uncertain",
-      threshold_applied: 0.6,
+      threshold_applied: 0.75,
       is_uncertain: true,
       is_non_bird: true,
-      guidance_message:
-        "No avian species detected in this image. The system detected everyday non-avian objects, food, or background scenery. Please photograph a wild bird clearly in frame.",
+      guidance_message: isWeak
+        ? "No avian species detected in this image. Please photograph a wild bird clearly in frame."
+        : "No exact species match found. The plumage/features are either ambiguous between multiple species or belong to a bird outside the 20-species catalog. Capture a clearer close-up of the head, bill, and wings.",
       species_details: undefined,
       gradcam_heatmap: undefined,
-      model_architecture: "ResNet-50 / MobileNet Neural Vision Engine",
+      model_architecture: "ResNet-50 / MobileNet Strict Classifier",
       disclaimer:
-        "EcoVision AI filters out non-avian images to preserve journal integrity. Sighting logs can only be created for verified bird observations.",
+        "EcoVision AI rejects uncertain or ambiguous matches to preserve journal integrity. Only exact species identifications can be logged.",
     };
   }
 
   const alternatives = ranked.slice(1, 3);
-  const second = ranked[1] || { score: 0 };
-  const margin = top.score - second.score;
 
   // Calibrate Top-1 confidence percentage
   let topConfidence = 0.942;
