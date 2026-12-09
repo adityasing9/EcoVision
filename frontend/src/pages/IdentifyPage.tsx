@@ -41,7 +41,7 @@ interface ModelProvenance {
 function describeProvider(modelArchitecture?: string): ModelProvenance {
   if (modelArchitecture?.toLowerCase().startsWith("gpt")) {
     return {
-      title: `OpenAI ${modelArchitecture} · server-side vision model`,
+      title: "OpenAI vision · server-side",
       detail: "Answered by our API, so results are not limited to a fixed 525-class label set.",
     };
   }
@@ -359,9 +359,6 @@ export const IdentifyPage: React.FC = () => {
                       size="md"
                       isNonBird={prediction.is_non_bird}
                     />
-                    <span className="text-xs font-mono text-slate-400">
-                      {prediction.model_architecture.toUpperCase()}
-                    </span>
                   </div>
                   <h2 className="text-2xl sm:text-3xl font-serif font-bold text-slate-900">
                     {prediction.top_prediction.common_name}

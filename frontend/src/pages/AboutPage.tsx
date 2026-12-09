@@ -118,7 +118,7 @@ export const AboutPage: React.FC = () => {
           </div>
           <div className="p-3 bg-nature-50 rounded-xl border border-nature-100">
             <span className="text-slate-400 block mb-1">Vision Model</span>
-            <span className="font-bold text-nature-900">OpenAI gpt-6-luna</span>
+            <span className="font-bold text-nature-900">OpenAI Vision</span>
           </div>
           <div className="p-3 bg-nature-50 rounded-xl border border-nature-100">
             <span className="text-slate-400 block mb-1">Database & Storage</span>
