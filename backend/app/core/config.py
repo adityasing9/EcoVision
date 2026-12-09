@@ -38,7 +38,12 @@ class Settings(BaseSettings):
     STORAGE_BUCKET_NAME: str = "bird-observations"
 
     # ML Inference Settings
-    # Checkpoint: EfficientNet-B2 fine-tuned on 525 bird species (96.8% val. accuracy)
+    # Provider "openai" calls the OpenAI vision model; "onnx" runs the local
+    # EfficientNet-B2 graph. The key is server-side only and never leaves the API.
+    MODEL_PROVIDER: str = "openai"
+    OPENAI_API_KEY: str = ""
+    OPENAI_MODEL: str = "gpt-6-luna"
+    # Checkpoint used by the local "onnx" provider (525 species, 96.8% val. accuracy)
     MODEL_ID: str = "chriamue/bird-species-classifier"
     MODEL_ONNX_PATH: str = ""  # optional local model.onnx override (defaults to the Hub)
     MODEL_ARCHITECTURE: str = "efficientnet_b2"

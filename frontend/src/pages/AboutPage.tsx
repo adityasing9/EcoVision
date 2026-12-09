@@ -82,9 +82,9 @@ export const AboutPage: React.FC = () => {
               <span>Dataset & Geographic Bias</span>
             </h4>
             <p className="leading-relaxed">
-              Image classifiers inherit training distribution characteristics. EcoVision provides
-              Grad-CAM attention heatmaps so field naturalists can visually inspect which plumage or
-              background features triggered the classifier.
+              Vision models inherit the characteristics of their training data, so coverage skews
+              toward well-photographed regions and species. When the local EfficientNet-B2 analysis
+              path answers, attention heatmaps show which features drove the call.
             </p>
           </div>
 
@@ -117,14 +117,18 @@ export const AboutPage: React.FC = () => {
             <span className="font-bold text-nature-900">FastAPI + Uvicorn</span>
           </div>
           <div className="p-3 bg-nature-50 rounded-xl border border-nature-100">
-            <span className="text-slate-400 block mb-1">Deep Learning</span>
-            <span className="font-bold text-nature-900">PyTorch EfficientNet-B2</span>
+            <span className="text-slate-400 block mb-1">Vision Model</span>
+            <span className="font-bold text-nature-900">OpenAI gpt-6-luna</span>
           </div>
           <div className="p-3 bg-nature-50 rounded-xl border border-nature-100">
             <span className="text-slate-400 block mb-1">Database & Storage</span>
             <span className="font-bold text-nature-900">Supabase PostgreSQL</span>
           </div>
         </div>
+        <p className="text-xs text-slate-500 leading-relaxed">
+          Identification is served server-side by the OpenAI vision model. When the API is
+          unreachable, the browser runs EfficientNet-B2 (525 species) locally as an offline fallback.
+        </p>
       </div>
     </div>
   );

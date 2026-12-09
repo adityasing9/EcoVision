@@ -21,7 +21,7 @@ export const Footer: React.FC = () => {
             </p>
             <div className="pt-2">
               <span className="text-[11px] font-mono bg-nature-900 text-nature-300 px-2.5 py-1 rounded border border-nature-800">
-                EfficientNet-B2 + PyTorch
+                OpenAI Vision · ONNX Fallback
               </span>
             </div>
           </div>
@@ -106,7 +106,7 @@ export const Footer: React.FC = () => {
             © {new Date().getFullYear()} EcoVision Environmental Monitoring Platform. Open scientific architecture.
           </div>
           <div className="font-mono text-[11px] text-nature-400">
-            PostgreSQL • Supabase • PyTorch • Leaflet
+            PostgreSQL • Supabase • OpenAI Vision • Leaflet
           </div>
         </div>
       </div>

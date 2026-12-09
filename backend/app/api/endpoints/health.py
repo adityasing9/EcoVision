@@ -21,7 +21,7 @@ def health_check(response: Response):
     except Exception:
         db_connected = False
 
-    model_loaded = classifier_service.model is not None
+    model_loaded = classifier_service.ready
     if not model_loaded:
         # A load balancer must not keep an instance that cannot run inference in rotation.
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
@@ -37,8 +37,10 @@ def health_check(response: Response):
         },
         "ml_system": {
             "architecture": settings.MODEL_ARCHITECTURE,
-            "model_id": settings.MODEL_ID,
-            "runtime": "onnxruntime",
+            "model_id": settings.OPENAI_MODEL
+            if classifier_service.provider == "openai"
+            else settings.MODEL_ID,
+            "runtime": classifier_service.provider,
             "device": "cpu",
             "model_loaded": model_loaded,
             "classes_supported": classifier_service.num_classes,

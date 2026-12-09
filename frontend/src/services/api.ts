@@ -307,6 +307,38 @@ function saveLocalObservation(obs: Observation): void {
   }
 }
 
+/**
+ * Re-encodes large photographs before they are uploaded.
+ *
+ * Vercel caps serverless request bodies at 4.5MB and the API only needs a
+ * readable bird. Without this, most phone photos would fail the upload and
+ * silently fall back to the on-device model.
+ */
+async function compressForUpload(file: File, maxEdge = 1600, quality = 0.85): Promise<File> {
+  const UPLOAD_SOFT_LIMIT = 3.5 * 1024 * 1024;
+  if (file.size <= UPLOAD_SOFT_LIMIT) return file;
+
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) return file;
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close?.();
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", quality)
+    );
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
+  } catch {
+    return file; // Never block identification because compression failed.
+  }
+}
+
 export const api = {
   // 1. AI Inference
   async predictBird(
@@ -317,8 +349,9 @@ export const api = {
     onProgress?.({ phase: "initializing", fraction: 0, detail: "Contacting analysis service…" });
     if (backendOnline && API_BASE) {
       try {
+        const upload = await compressForUpload(file);
         const formData = new FormData();
-        formData.append("file", file);
+        formData.append("file", upload);
 
         const res = await fetchWithTimeout(
           `${API_BASE}/api/predict?include_attention=${includeGradcam}`,
@@ -347,8 +380,9 @@ export const api = {
   async uploadImage(file: File): Promise<string> {
     if (backendOnline && API_BASE) {
       try {
+        const upload = await compressForUpload(file);
         const formData = new FormData();
-        formData.append("file", file);
+        formData.append("file", upload);
         const headers = await getAuthHeader();
 
         const res = await fetchWithTimeout(

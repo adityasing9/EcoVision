@@ -26,7 +26,36 @@ import {
 
 const SAMPLE_SPECIMENS = SUPPORTED_CURATED_SPECIES.filter((species) => species.image_url).slice(0, 6);
 
-const MODEL_SUMMARY = "EfficientNet-B2 · 525 species";
+const FALLBACK_MODEL_SUMMARY = "EfficientNet-B2 · 525 species";
+
+interface ModelProvenance {
+  title: string;
+  detail: string;
+}
+
+/**
+ * Describes whichever engine answered. `model_architecture` carries the provider
+ * identifier: "gpt-*" when OpenAI's vision model answered server-side, otherwise
+ * the local EfficientNet-B2 model that runs in the browser as an offline fallback.
+ */
+function describeProvider(modelArchitecture?: string): ModelProvenance {
+  if (modelArchitecture?.toLowerCase().startsWith("gpt")) {
+    return {
+      title: `OpenAI ${modelArchitecture} · server-side vision model`,
+      detail: "Answered by our API, so results are not limited to a fixed 525-class label set.",
+    };
+  }
+  if (modelArchitecture) {
+    return {
+      title: FALLBACK_MODEL_SUMMARY,
+      detail: `${MODEL_ID} · 96.8% top-1 on the validation split. Offline fallback in your browser — the API was unreachable.`,
+    };
+  }
+  return {
+    title: "OpenAI vision · server-side",
+    detail: "Our API identifies photos server-side; EfficientNet-B2 runs in your browser only as an offline fallback.",
+  };
+}
 
 export const IdentifyPage: React.FC = () => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -45,6 +74,11 @@ export const IdentifyPage: React.FC = () => {
     if (!prediction) return [];
     return [prediction.top_prediction, ...prediction.alternative_predictions];
   }, [prediction]);
+
+  const provenance = useMemo(
+    () => describeProvider(prediction?.model_architecture),
+    [prediction]
+  );
 
   const handleFileChange = (file: File) => {
     setSelectedFile(file);
@@ -115,9 +149,8 @@ export const IdentifyPage: React.FC = () => {
           Avian Species Identification
         </h1>
         <p className="text-xs sm:text-sm text-slate-600 font-sans leading-relaxed">
-          Photograph a bird to identify it against 525 species. EcoVision reports the five most
-          likely matches with calibrated confidence, and flags anything too ambiguous to name
-          rather than guessing.
+          Photograph a bird to identify it. EcoVision reports the five most likely matches with
+          calibrated confidence, and flags anything too ambiguous to name rather than guessing.
         </p>
       </div>
 
@@ -225,11 +258,8 @@ export const IdentifyPage: React.FC = () => {
               <Cpu className="w-4.5 h-4.5" />
             </div>
             <div className="space-y-1 text-xs">
-              <p className="font-semibold text-slate-800">{MODEL_SUMMARY}</p>
-              <p className="text-slate-500 leading-relaxed">
-                {MODEL_ID} · 96.8% top-1 on the validation split. Runs on our server, or directly in
-                your browser when the API is unavailable.
-              </p>
+              <p className="font-semibold text-slate-800">{provenance.title}</p>
+              <p className="text-slate-500 leading-relaxed">{provenance.detail}</p>
             </div>
           </div>
 
@@ -293,9 +323,9 @@ export const IdentifyPage: React.FC = () => {
               <div className="space-y-2 max-w-md">
                 <span className="text-xs font-mono uppercase tracking-wider text-nature-700 font-semibold">
                   {progress?.phase === "download"
-                    ? "Fetching vision model (one time)"
+                    ? "Fetching offline fallback model (one time)"
                     : progress?.phase === "running"
-                      ? "Running EfficientNet-B2"
+                      ? "Running EfficientNet-B2 offline fallback"
                       : "Preparing analysis"}
                 </span>
                 <h3 className="font-serif font-bold text-lg text-slate-900">
@@ -312,7 +342,8 @@ export const IdentifyPage: React.FC = () => {
                   />
                 </div>
                 <p className="text-xs text-slate-500 font-sans">
-                  The model is cached after the first run, so future identifications start instantly.
+                  Identification is served by our API. The offline fallback model is cached after
+                  its first run.
                 </p>
               </div>
             </div>
@@ -328,7 +359,9 @@ export const IdentifyPage: React.FC = () => {
                       size="md"
                       isNonBird={prediction.is_non_bird}
                     />
-                    <span className="text-xs font-mono text-slate-400">EFFICIENTNET-B2</span>
+                    <span className="text-xs font-mono text-slate-400">
+                      {prediction.model_architecture.toUpperCase()}
+                    </span>
                   </div>
                   <h2 className="text-2xl sm:text-3xl font-serif font-bold text-slate-900">
                     {prediction.top_prediction.common_name}
@@ -389,7 +422,7 @@ export const IdentifyPage: React.FC = () => {
 
               {!prediction.is_non_bird && (
                 <>
-                  {/* Grad-CAM or plain photograph */}
+                  {/* Attention overlay from the local analysis path, or plain photograph */}
                   {previewUrl && (
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
@@ -508,8 +541,8 @@ export const IdentifyPage: React.FC = () => {
                   <div className="pt-4 border-t border-slate-100 text-xs text-slate-500 flex items-start gap-2">
                     <Info className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
                     <span className="leading-relaxed">
-                      This species is in the model's 525-class label set but not yet in the curated
-                      monograph library, so ecological detail is unavailable for it.
+                      This species is not yet in the curated monograph library, so ecological detail
+                      is unavailable for it.
                     </span>
                   </div>
                 )
@@ -529,8 +562,8 @@ export const IdentifyPage: React.FC = () => {
                   Ready for identification
                 </h3>
                 <p className="text-xs text-slate-500 leading-relaxed font-sans">
-                  Upload a photograph or pick a sample specimen to compare it against 525 bird
-                  species. Results show the top five candidates with confidence, not a single guess.
+                  Upload a photograph or pick a sample specimen for identification. Results show the
+                  top candidates with confidence, not a single guess.
                 </p>
               </div>
             </div>
