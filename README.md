@@ -1,21 +1,23 @@
 # EcoVision — AI-Powered Bird Biodiversity & Environmental Monitoring Platform
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://ecovisionai.vercel.app/)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://ecovision-525.vercel.app/)
 [![GitHub Repository](https://img.shields.io/badge/GitHub-EcoVision-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/adityasing9/EcoVision)
 
 [![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=flat&logo=python&logoColor=white)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.111-009688?style=flat&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
-[![PyTorch](https://img.shields.io/badge/PyTorch-2.2+-EE4C2C?style=flat&logo=pytorch&logoColor=white)](https://pytorch.org)
+[![ONNX Runtime](https://img.shields.io/badge/ONNX%20Runtime-1.20+-005CED?style=flat&logo=onnx&logoColor=white)](https://onnxruntime.ai)
 [![React](https://img.shields.io/badge/React-18.3-61DAFB?style=flat&logo=react&logoColor=black)](https://reactjs.org)
 [![Vite](https://img.shields.io/badge/Vite-5.4-646CFF?style=flat&logo=vite&logoColor=white)](https://vitejs.dev)
 [![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL%20%26%20Storage-3ECF8E?style=flat&logo=supabase&logoColor=white)](https://supabase.com)
-[![PWA](https://img.shields.io/badge/PWA-WebAPK%20Ready-3ECF8E?style=flat&logo=pwa&logoColor=white)](https://ecovisionai.vercel.app/)
+[![PWA](https://img.shields.io/badge/PWA-WebAPK%20Ready-3ECF8E?style=flat&logo=pwa&logoColor=white)](https://ecovision-525.vercel.app/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 > **"See. Identify. Understand Biodiversity."**  
 > *EcoVision is an AI-assisted biodiversity monitoring platform that identifies bird species from images and transforms wildlife observations into structured ecological data for biodiversity awareness, environmental education, and preliminary environmental monitoring.*
+>
+> Classification is powered by the fine-tuned [**`chriamue/bird-species-classifier`**](https://huggingface.co/chriamue/bird-species-classifier) checkpoint — **EfficientNet-B2 over 525 species** — the same ONNX graph runs on the server and directly in the browser.
 
-🌐 **Live Web Application:** [https://ecovisionai.vercel.app/](https://ecovisionai.vercel.app/)  
+🌐 **Live Web Application:** [https://ecovision-525.vercel.app/](https://ecovision-525.vercel.app/)  
 📦 **GitHub Repository:** [https://github.com/adityasing9/EcoVision](https://github.com/adityasing9/EcoVision)
 
 ---
@@ -25,9 +27,9 @@
 **EcoVision** is a production-quality environmental intelligence platform. Unlike standard computer vision demos that conclude with an isolated classification label, EcoVision bridges deep learning with ornithological field science. It empowers naturalists, researchers, students, and citizens to:
 
 - Capture or upload bird photographs directly from browsers and mobile devices.
-- Perform deep-learning inference using **PyTorch ResNet-50** transfer learning.
-- Inspect model confidence across standardized certainty tiers with top-3 alternative candidates.
-- Understand model visual focus through **Grad-CAM** (*Gradient-weighted Class Activation Mapping*).
+- Perform deep-learning inference with **EfficientNet-B2 (ONNX)** over 525 species.
+- Inspect model confidence across standardized certainty tiers with the top-5 candidate distribution.
+- Understand model visual focus through an **occlusion-sensitivity attention map**.
 - Enrich raw sightings with IUCN conservation status, dietary niches, behavioral dynamics, and ecological services.
 - Record structured field observations with GPS coordinates, habitat categories, bird counts, and observer field notes into a **Supabase PostgreSQL** database.
 - Visualize geospatial patterns on an interactive **Leaflet + OpenStreetMap** map.
@@ -49,12 +51,12 @@ Biodiversity is collapsing worldwide at an unprecedented rate, yet tracking avia
 
 EcoVision solves this by creating a continuous observational workflow:
 
-$$\text{Field Photograph} \longrightarrow \text{PyTorch Inference} \longrightarrow \text{Confidence and Grad-CAM} \longrightarrow \text{Ecological Context} \longrightarrow \text{Structured Journal Record} \longrightarrow \text{Geospatial Map and Analytics}$$
+$$\text{Field Photograph} \longrightarrow \text{EfficientNet-B2 Inference} \longrightarrow \text{Confidence and Attention Map} \longrightarrow \text{Ecological Context} \longrightarrow \text{Structured Journal Record} \longrightarrow \text{Geospatial Map and Analytics}$$
 
 ```mermaid
 flowchart LR
-    A["📷 Field Photograph"] --> B["🧠 PyTorch Inference"]
-    B --> C["🎯 Confidence & Grad-CAM"]
+    A["📷 Field Photograph"] --> B["🧠 EfficientNet-B2 Inference"]
+    B --> C["🎯 Confidence & Attention Map"]
     C --> D["🌿 Ecological Context"]
     D --> E["📓 Structured Journal Record"]
     E --> F["🗺️ Geospatial Map & Analytics"]
@@ -66,13 +68,14 @@ By grounding image classification in ecological taxonomy, behavioral notes, and 
 
 ## 4. Key Features
 
-- **Dual-Engine Computer Vision Architecture**:
-  - **In-Browser Edge ML**: Client-side inference powered by MobileNet fused with real-time colorimetric extraction (crimson red, slate grey, golden yellow, chestnut brown, electric blue, pure white, deep black) for zero cold-start, privacy-preserving, camera-based identification.
-  - **Cloud/Server Engine**: PyTorch ResNet-50 with extensible architecture loader (supporting MobileNet, EfficientNet, and ConvNeXt).
+- **Dual-Engine Computer Vision Architecture (one model, two runtimes)**:
+  - **In-Browser Edge ML**: The full EfficientNet-B2 graph (525 species) runs client-side through ONNX Runtime Web, cached in the browser's Cache Storage for instant reuse and privacy-preserving camera identification that keeps working when the API is unreachable.
+  - **Cloud/Server Engine**: The identical ONNX graph served by FastAPI + ONNX Runtime, with mirror test-time augmentation and an occlusion-sensitivity attention map.
+  - **No fabricated fallbacks**: every number shown comes from the neural network; the previous MobileNet-plus-colour-heuristic matcher was removed because it could not name more than 20 hand-tuned species and invented its confidence values.
 - **Out-of-Distribution (OOD) & Junk Data Rejection Filter**: Automatic detection and rejection of non-avian subjects (food, tableware, household objects, furniture, background scenery) using composite ImageNet class probability thresholds and score floors, preventing spurious observations from corrupting biodiversity records.
 - **Progressive Web App (PWA) & WebAPK Native Installation**: Installable directly from the browser on Android, iOS, and Desktop. Android WebAPK minting provides a dedicated standalone app with adaptive maskable icons and zero browser badges. Includes service worker caching (`sw.js`) and in-app install prompt integration.
-- **Grad-CAM Explainability**: Interactive toggle revealing convolutional layer attention heatmaps overlaid directly on the specimen photograph.
-- **Top-3 Alternative Candidates**: Exposes classification uncertainty with authentic probability bars.
+- **Occlusion Attention Maps**: Interactive toggle revealing which regions of the photograph most influenced the prediction (gradient-free, so it runs on the exported ONNX graph).
+- **Top-5 Candidate Distribution**: Exposes classification uncertainty across all 525 classes with authentic softmax probabilities.
 - **Confidence Tiers**: Configurable thresholds categorizing results into *Likely identified* ($\ge 80\%$), *Possible identification* ($50\%-79\%$), and *Identification uncertain* ($< 50\%$).
 - **Digital Field Journal**: Full field notebook with search, habitat filtering, specimen detail modals, and personal record curation.
 - **Interactive Biodiversity Map**: Powered by Leaflet and OpenStreetMap with custom habitat-coded SVG pins and coordinate protection.
@@ -99,11 +102,11 @@ By grounding image classification in ecological taxonomy, behavioral notes, and 
                     ├────────────────────────────┤
                     │  • Service Worker (sw.js)  │
                     │  • Cache Storage (Offline) │
-                    │  • Client Edge ML Engine   │
-                    │    - MobileNet Backbone    │
-                    │    - Colorimetric Profiler │
-                    │    - Synthetic Grad-CAM    │
-                    │    - OOD Junk Filter       │
+                    │  • ONNX Runtime Web Engine │
+                    │    - EfficientNet-B2       │
+                    │    - 525 species classes   │
+                    │    - Cached ONNX graph     │
+                    │    - Strict OOD gating     │
                     └───────┬────────────┬───────┘
                             │            │ Direct PostgREST
               HTTPS / REST  │            ▼
@@ -111,8 +114,8 @@ By grounding image classification in ecological taxonomy, behavioral notes, and 
                     │  FastAPI   │   │      Supabase Cloud        │
                     │  Backend   │   │  • PostgreSQL DB (RLS)     │
                     ├────────────┤   │  • Storage (Image Buckets) │
-                    │  PyTorch   │   │  • Auth (JWT Tokens)       │
-                    │ ResNet-50  │   └────────────────────────────┘
+                    │ EfficientNet│   │  • Auth (JWT Tokens)       │
+                    │ B2 (ONNX)  │   └────────────────────────────┘
                     └────────────┘
 ```
 
@@ -124,11 +127,11 @@ By grounding image classification in ecological taxonomy, behavioral notes, and 
 | :--- | :--- |
 | **Frontend** | React 18, Vite, TypeScript, Tailwind CSS, React Router DOM, Lucide Icons |
 | **PWA & Mobile** | Web App Manifest, Service Worker (Cache API), WebAPK, Maskable PNG Icons |
-| **Client Edge ML** | MobileNet, HTML5 Canvas Colorimetric Analyzer, Synthetic Heatmap Generator, OOD Filter |
+| **Client Edge ML** | ONNX Runtime Web (EfficientNet-B2, 525 classes), Cache Storage model caching, HTML5 Canvas preprocessing |
 | **Mapping** | Leaflet, OpenStreetMap (Zero paid API keys required) |
-| **Backend API** | Python 3.10+, FastAPI, Uvicorn, Pydantic V2 |
-| **Machine Learning**| PyTorch, Torchvision, Pillow, NumPy, Scikit-learn |
-| **Explainability** | Grad-CAM (Gradient-weighted Class Activation Mapping) |
+| **Backend API** | Python 3.12+, FastAPI, Uvicorn, Pydantic V2 |
+| **Machine Learning**| EfficientNet-B2 (ONNX), ONNX Runtime, NumPy, Pillow, Hugging Face Hub |
+| **Explainability** | Occlusion-sensitivity attention maps (gradient-free) |
 | **Database** | Supabase Managed PostgreSQL with Row-Level Security (RLS) |
 | **Storage** | Supabase Storage (`bird-observations` public bucket) |
 | **Authentication** | Supabase Auth (JWT Bearer Token verification) |
@@ -146,11 +149,11 @@ EcoVision/
 │   │   ├── api/endpoints/       # REST endpoints (predict, observations, species, map, auth, dashboard)
 │   │   ├── core/                # Settings, security, and CORS configuration
 │   │   ├── db/                  # Supabase database client and initial seed data
-│   │   ├── ml/                  # PyTorch ResNet-50 classifier, Grad-CAM, species mappings
+│   │   ├── ml/                  # ONNX EfficientNet-B2 classifier, occlusion maps, 525-species labels
 │   │   ├── schemas/             # Pydantic V2 validation schemas
 │   │   └── services/            # Observation service and image storage management
 │   ├── tests/                   # Pytest test suite & end-to-end acceptance tests
-│   ├── Dockerfile               # Multi-stage container build
+│   ├── Dockerfile               # Deployment image (ONNX Runtime, no torch)
 │   └── requirements.txt
 ├── frontend/
 │   ├── public/                  # Manifest, service worker (sw.js), species photos, PWA PNG icons
@@ -169,67 +172,69 @@ EcoVision/
 
 ## 8. AI Methodology & Dual-Engine Architecture
 
-EcoVision implements a resilient **Dual-Engine Architecture** ensuring seamless field operations under any connectivity conditions:
+EcoVision runs **one model, two runtimes**, so a field observer gets the same 525-species answer whether or not the API is reachable.
 
-### 1. In-Browser Edge ML Engine (Client-Side)
-- **Zero Cold Start**: Runs directly in the observer's browser via MobileNet transfer heuristics.
-- **Multimodal Feature Fusion**: Combines neural logits with real-time RGB/HSV colorimetric profiling:
-  - *Colorimetric channels*: Crimson Red, Golden Yellow, Electric/Ultramarine Blue, Chestnut Brown, Slate Grey, Pure White, and Deep Black.
-  - *Heuristic Discrimination*: Distinguishes closely-related raptors (e.g. Osprey vs. Brahminy Kite), wetland waders (Sarus Crane vs. Painted Stork vs. Eurasian Spoonbill), and woodland drummers (Black-rumped Flameback vs. Red Junglefowl).
-- **Client-Side Grad-CAM Heatmaps**: Generates focused spatial saliency overlays indicating the anatomical regions driving classification decisions.
+### Model
+| Property | Value |
+| :--- | :--- |
+| Checkpoint | [`chriamue/bird-species-classifier`](https://huggingface.co/chriamue/bird-species-classifier) (MIT) |
+| Architecture | EfficientNet-B2, fine-tuned on the 525-class Kaggle "Birds 525 Species" dataset |
+| Reported accuracy | 96.8% top-1 on the author's validation split (not re-measured here) |
+| Graph | `onnx/model.onnx` — input `pixel_values [batch, 3, 260, 260]`, output `logits [batch, 525]` |
+| Preprocessing | Nearest-neighbour resize to 260×260, scale to [0,1], ImageNet mean `[0.485, 0.456, 0.406]` / std `[0.47853944, 0.4732864, 0.47434163]` |
+| Label map | `backend/app/ml/model_labels.py` and `frontend/src/services/modelLabels.ts`, pinned to the checkpoint's `id2label` and validated at import |
 
-### 2. Server-Side PyTorch Deep Learning Engine (Cloud)
-- **Deep Residual Backbone**: Transfer learning based on ImageNet-pretrained **ResNet-50** (`layer4[-1]` bottleneck gradients).
-- **Model Loader Lifecycle**: Model weights are loaded once in memory when the FastAPI application starts (`app/main.py` lifespan context), avoiding request-time model instantiation latency.
-- **Modular Architecture Factory (`ModelFactory`)**: New neural architectures (such as MobileNetV3 or EfficientNet) can be configured via `MODEL_ARCHITECTURE` environment variable without rewriting endpoints.
-- **Inference Pipeline**:
-  - Resizes input image to $256\times 256$, applies Center Crop to $224\times 224$.
-  - Normalizes with ImageNet channel means `[0.485, 0.456, 0.406]` and standard deviations `[0.229, 0.224, 0.225]`.
-  - Forward pass produces raw logits, passed through `torch.nn.functional.softmax` to yield authentic probabilities.
-  - Computes exact Grad-CAM gradients with respect to the final convolutional feature maps.
+### 1. In-Browser Edge ML Engine (client-side)
+- Runs the full graph with **ONNX Runtime Web** (single-threaded WASM; no cross-origin isolation headers required).
+- The ~34 MB graph is fetched once from the Hugging Face Hub and stored in **Cache Storage**, so later sessions start instantly and the app still works offline after the first run.
+- `frontend/src/services/inferenceMath.ts` holds the DOM-free preprocessing/softmax/top-k maths so it is unit-checkable against the Python reference.
 
-### 3. Out-Of-Distribution (OOD) & Junk Data Filtering Pipeline
-To prevent false-positive classifications on everyday non-avian objects (food, plates, furniture, domestic items, indoor scenes), EcoVision integrates a multi-layered rejection pipeline:
-- **ImageNet Avian Class Boundary**: Tracks presence and cumulative probability across all 59 ImageNet avian categories with strict word-boundary token matching.
-- **Composite Rejection Criterion**:
-  $$\text{isOOD} = (\text{totalBirdProb} < 0.035 \land \text{maxBirdProb} < 0.0035) \lor (\neg \text{hasTop5Bird} \land \text{maxBirdProb} < 0.012)$$
-- **Score Floor & Chromatic Guarding**: Colorimetric rules (e.g. wader white plumage or wader bill coloration) require verified avian signals (`hasAvianEvidence`) to prevent tableware or food items from triggering species matches. Any candidate with combined score $< 1.0$ immediately returns `is_non_bird: true` with a label of **"No Bird Detected"**.
-- **Field Journal Safeguard**: Non-bird predictions disable logging actions in `IdentifyPage` and are explicitly rejected at both frontend API and backend service layers to protect biodiversity datasets from spurious data.
+### 2. Server Inference Engine (FastAPI + ONNX Runtime)
+- `app/ml/model.py` opens the ONNX session once during the FastAPI lifespan and refuses to start if the graph's class count disagrees with the bundled 525-entry label map.
+- Mirror test-time augmentation averages the softmax of the photograph and its horizontal flip; passes are batched into the single session call.
+- Preprocessing lives in `app/ml/preprocessing.py`, deliberately byte-identical in behaviour to the browser implementation.
+- **Runtime footprint**: ~345 MB peak RSS with attention maps, versus ~642 MB for the equivalent PyTorch build — which is what makes a 512 MB instance viable.
+- Requests are decoded under a **30 MP budget** and served from the threadpool, so one large upload cannot exhaust memory or stall the health probe.
+
+### 3. Explainability
+- Grad-CAM needs backpropagation, which an ONNX session cannot provide, so the server produces an **occlusion-sensitivity map** instead: a 6×6 grid, each cell masked with the dataset mean and re-scored in chunks of six to bound the activation arena, then blended over the photograph at 45% and capped at 640 px.
+- The API exposes it as `attention_heatmap` with `explanation_method: "occlusion"`. The browser path reports no map rather than inventing one.
+
+### 4. Out-of-Distribution & Ambiguity Gating
+- **No bird**: top probability below 0.25 → `is_non_bird: true`, "No Bird Detected".
+- **Ambiguous**: below the 0.70 strict threshold, or a top-1/top-2 margin under 0.15 → `is_non_bird: true`, "No Exact Species Match". EcoVision refuses to guess rather than logging a species it cannot separate.
+- **Confidence tiers**: *Likely identified* (≥ 0.80), *Possible identification* (0.50–0.79), *Identification uncertain* (< 0.50).
+- Non-bird results cannot be journaled from the UI, and the backend rejects them again at the service layer.
 
 ---
 
 ## 9. Supported Bird Species Catalog
 
-The platform launches pre-seeded with 20 authentic ornithological profiles:
-- **Indian Peafowl** (*Pavo cristatus*) — Phasianidae [Least Concern]
-- **White-throated Kingfisher** (*Halcyon smyrnensis*) — Alcedinidae [Least Concern]
-- **Great Hornbill** (*Buceros bicornis*) — Bucerotidae [Vulnerable]
-- **Red Junglefowl** (*Gallus gallus*) — Phasianidae [Least Concern]
-- **Brahminy Kite** (*Haliastur indus*) — Accipitridae [Least Concern]
-- **Black-crowned Night Heron** (*Nycticorax nycticorax*) — Ardeidae [Least Concern]
-- **Purple Sunbird** (*Cinnyris asiaticus*) — Nectariniidae [Least Concern]
-- **Barn Owl** (*Tyto alba*) — Tytonidae [Least Concern]
+The classifier covers **525 species**. The Species Explorer lists all of them: six carry a full curated monograph, and every remaining class is presented by the name derived from its model label.
+
+**Curated monographs that are also classifier classes (6):**
+- **Indian Peafowl** (*Pavo cristatus*) — model class `PEACOCK`
+- **Barn Owl** (*Tyto alba*)
 - **Indian Vulture** (*Gyps indicus*) — Critically Endangered
-- **Black-rumped Flameback** (*Dinopium benghalense*) — Picidae [Least Concern]
-- **Spot-billed Pelican** (*Pelecanus philippensis*) — Pelecanidae [Near Threatened]
-- **Red-vented Bulbul** (*Pycnonotus cafer*) — Pycnonotidae [Least Concern]
-- **Osprey** (*Pandion haliaetus*) — Pandionidae [Least Concern]
-- **Sarus Crane** (*Antigone antigone*) — Gruidae [Vulnerable]
-- **Oriental Magpie-Robin** (*Copsychus saularis*) — Muscicapidae [Least Concern]
-- **Painted Stork** (*Mycteria leucocephala*) — Ciconiidae [Near Threatened]
-- **Eurasian Spoonbill** (*Platalea leucorodia*) — Threskiornithidae [Least Concern]
-- **Spotted Owlet** (*Athene brama*) — Strigidae [Least Concern]
-- **Indian Roller** (*Coracias benghalensis*) — Coraciidae [Least Concern]
-- **House Sparrow** (*Passer domesticus*) — Passeridae [Least Concern]
+- **Osprey** (*Pandion haliaetus*)
+- **Indian Roller** (*Coracias benghalensis*)
+- **House Sparrow** (*Passer domesticus*)
+
+**Reference monographs (14, not classifiable):** White-throated Kingfisher, Great Hornbill, Red Junglefowl, Brahminy Kite, Black-crowned Night Heron, Purple Sunbird, Black-rumped Flameback, Spot-billed Pelican, Red-vented Bulbul, Sarus Crane, Oriental Magpie-Robin, Painted Stork, Eurasian Spoonbill, and Spotted Owlet are kept in the explorer as field reference, but the model has no matching class — so it cannot predict them and EcoVision does not pretend otherwise.
+
+Species ids are derived deterministically from the model labels (`MODEL_LABELS[i]` → slug, with the six curated mappings above), guarded against duplicates in both runtimes.
 
 ---
 
-## 10. Model Training & Evaluation Pipeline
+## 10. Model Provenance & Evaluation Scope
 
-The `training/` directory contains a standalone, reproducible training pipeline:
-- **`training/dataset.py`**: Handles dataset loading, train/validation/test partitioning (70/20/10), and biological data augmentations (RandomResizedCrop, RandomHorizontalFlip, Rotation $\le 15^\circ$, ColorJitter).
-- **`training/train.py`**: Executes transfer learning with AdamW optimizer, Cosine Annealing learning rate schedule, early stopping, and checkpoint saving.
-- **`training/evaluate.py`**: Generates multi-class Top-1 Accuracy, Precision, Recall, F1-Score, and exports results to `training/evaluation_report.json`.
+EcoVision **does not train a classifier**. It consumes the published checkpoint and treats its evaluation claim as the checkpoint author's:
+
+- **Source**: `chriamue/bird-species-classifier`, MIT licensed, trained on the Kaggle "Birds 525 Species" dataset (84,635 train / 2,625 validation images).
+- **Reported metric**: 96.8% validation top-1, loss 0.1379 — quoted from the model card, *not* independently reproduced here. No precision/recall/F1 or confusion matrix is claimed for the 525-class label set.
+- **Label integrity**: `backend/app/ml/model_labels.py` and `frontend/src/services/modelLabels.ts` are generated from the checkpoint's own `config.json` and asserted against its 525 outputs at runtime.
+- **Spot checks during this migration** (single photographs, CPU): Indian Peafowl 99.0%, House Sparrow 89.5%, White-throated Kingfisher → *Rudy Kingfisher* 92.9%. The kingfisher case is a genuine limitation: the dataset has no White-throated Kingfisher class, so the closest class wins.
+- The legacy `training/` scripts remain for reference but describe a different (20-class, ResNet-era) experiment and are **not** the pipeline behind the deployed model.
 
 ---
 
@@ -333,11 +338,23 @@ docker build -t ecovision-backend ./backend
 docker run -p 8000:8000 -e PORT=8000 ecovision-backend
 ```
 
+### Deploy the API to Render
+
+`render.yaml` and `backend/Dockerfile` are ready for a Render Blueprint:
+
+1. Push the repository to GitHub and create a **New Blueprint Instance** pointing at it (or `render services create` with `--runtime docker --root-directory backend`).
+2. Set `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` in the dashboard (`sync: false` keeps them out of git), and set `ALLOWED_ORIGINS` to the deployed frontend origin.
+3. The image pre-downloads `onnx/model.onnx` at build time, so cold starts do not fetch the graph.
+
+The service needs ~345 MB, which fits Render's free 512 MB instance; the local probe is `GET /api/health`.
+
 Compatible with:
 - Google Cloud Run
 - Render
 - Railway
 - AWS ECS / App Runner
+
+> **Deployment status (this branch):** the web app is live at **https://ecovision-525.vercel.app/** and runs the full 525-species model in the browser with no backend required. The Render API is prepared but not yet provisioned — the target Render workspace is already at its 25-service Hobby limit.
 
 ---
 
